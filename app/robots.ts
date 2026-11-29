@@ -13,7 +13,7 @@ export default function robots(): MetadataRoute.Robots {
           "/llms.txt",
           "/llms-full.txt",
         ],
-        disallow: ["/*/saved"],
+        disallow: ["/*/saved", "/admin", "/api/admin"],
       },
       {
         userAgent: [
@@ -23,7 +23,7 @@ export default function robots(): MetadataRoute.Robots {
           "YandexBot",
         ],
         allow: "/",
-        disallow: ["/*/saved"],
+        disallow: ["/*/saved", "/admin", "/api/admin"],
       },
       {
         userAgent: [
@@ -44,7 +44,7 @@ export default function robots(): MetadataRoute.Robots {
           "/llms-full.txt",
           "/api/artifacts",
         ],
-        disallow: ["/*/saved"],
+        disallow: ["/*/saved", "/admin", "/api/admin"],
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
