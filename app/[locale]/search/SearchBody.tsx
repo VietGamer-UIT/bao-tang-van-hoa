@@ -172,6 +172,13 @@ export default function SearchBody({
           placeholder={dict.nav_placeholder}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // Nhấn Enter: tìm kiếm ngay lập tức, không debounce.
+            // Bỏ qua khi bộ gõ (IME) đang ghép ký tự để không tìm giữa chừng.
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault(); // tránh form submit lần nữa
+            handleSearchSubmit();
+          }}
           className="w-full bg-white dark:bg-stone-800 border-2 border-stone-200 dark:border-stone-700 rounded-sm px-4 py-1.5 focus:outline-none focus:border-viet-red transition-colors text-sm shadow-sm font-medium"
         />
         <button
