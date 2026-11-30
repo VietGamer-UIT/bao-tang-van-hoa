@@ -145,7 +145,10 @@ const fetchArtifactPage = unstable_cache(
     const { data, error } = await getSupabase()
       .from("artifacts")
       .select(ARTIFACT_SELECT)
-      // Same predicate as the partial index artifacts_public_id_desc_idx
+      // Same predicate as the partial index artifacts_public_id_desc_idx.
+      // The full "public artifact" rule (ACTIVE + non-blank name and main
+      // image + at least one category) is finished by the !inner join and the
+      // filter below; keep it in sync with the view public_artifacts_v.
       .eq("status", "ACTIVE")
       .not("name", "is", null)
       .not("main_image_url", "is", null)
@@ -408,14 +411,42 @@ export function toArtifactSummary(a: Artifact): ArtifactSummary {
   };
 }
 
+// ------------------------------------------------------------- home stats
+// Aggregated in Postgres by the view home_stats_v
+// (supabase/migrations/20261202000000_home_stats_view.sql): one tiny row
+// instead of downloading every artifact. Cached under ARTIFACTS_TAG with the
+// same lifetime as the artifact pages, so every revalidation of the artifacts
+// (admin save, /api/revalidate, hourly expiry) refreshes the stats with them.
+const fetchHomeStats = unstable_cache(
+  async (): Promise<HomeStats> => {
+    const { data, error } = await getSupabase()
+      .from("home_stats_v")
+      .select("total, category_counts")
+      .single<{ total: number | string; category_counts: Record<string, number | string> | null }>();
+    if (error) throw new Error(`Supabase home_stats_v: ${error.message}`);
+
+    const categoryCounts: Record<number, number> = {};
+    for (const [id, count] of Object.entries(data.category_counts || {})) {
+      categoryCounts[Number(id)] = Number(count);
+    }
+    return { total: Number(data.total) || 0, categoryCounts };
+  },
+  ["supabase-home-stats-v1"],
+  { revalidate: DATA_REVALIDATE_SECONDS, tags: [ARTIFACTS_TAG] },
+);
+
+let lastGoodHomeStats: HomeStats | null = null;
+
 /** Home page dashboard: total + per-category counts over ALL public artifacts. */
 export const getHomeStatsServer = cache(async (): Promise<HomeStats> => {
-  const artifacts = await fetchArtifactsServer();
-  const categoryCounts: Record<number, number> = {};
-  for (const a of artifacts) {
-    for (const c of a.categories) categoryCounts[c] = (categoryCounts[c] || 0) + 1;
+  try {
+    lastGoodHomeStats = await fetchHomeStats();
+    return lastGoodHomeStats;
+  } catch (err) {
+    console.error("Error fetching home stats from Supabase:", err);
+    // total 0 -> the dashboard keeps its skeleton instead of showing wrong numbers
+    return lastGoodHomeStats || { total: 0, categoryCounts: {} };
   }
-  return { total: artifacts.length, categoryCounts };
 });
 
 /** Newest artifacts (highest id first). */
