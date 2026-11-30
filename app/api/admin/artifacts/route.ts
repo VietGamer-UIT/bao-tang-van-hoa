@@ -4,7 +4,7 @@ import { revalidateTag } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { jsonError, NO_STORE, requireAdmin } from "@/lib/adminAuth";
 import { ARTIFACTS_TAG, COLLECTIONS_TAG } from "@/lib/serverArtifacts";
-import { ARTIFACT_STATUSES, type AdminArtifact } from "@/lib/adminTypes";
+import { ARTIFACT_STATUSES, cleanKeywords, type AdminArtifact } from "@/lib/adminTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ const PAGE = 1000; // PostgREST max-rows
 const SELECT = `
   id, created_at, name, short_description, description, main_image_url,
   supporting_image_urls, author, contributor, artifact_date, location,
-  coordinates, colors, status,
+  coordinates, colors, status, keywords_i18n, keywords_hash,
   artifact_category ( category_id ),
   artifact_collection ( collection_id )
 `;
@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
       items.push({
         ...rest,
         coordinates: rest.coordinates?.map(Number) ?? null,
+        keywords_i18n: cleanKeywords(rest.keywords_i18n),
         category_ids: (artifact_category || []).map((c) => c.category_id),
         collection_ids: (artifact_collection || []).map((c) => c.collection_id),
       });
@@ -110,6 +111,8 @@ export async function POST(request: NextRequest) {
     status: body.status,
     category_ids: idList(body.category_ids),
     collection_ids: idList(body.collection_ids),
+    keywords_i18n: cleanKeywords(body.keywords_i18n),
+    keywords_hash: text(body.keywords_hash),
   };
 
   const { data, error } = await getSupabaseAdmin().rpc("admin_save_artifact", { p: payload });

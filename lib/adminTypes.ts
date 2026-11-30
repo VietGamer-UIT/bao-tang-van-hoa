@@ -20,7 +20,46 @@ export interface AdminArtifact {
   status: ArtifactStatus;
   category_ids: number[];
   collection_ids: number[];
+  keywords_i18n: KeywordMap;
+  keywords_hash: string | null;
 }
+
+// ------------------------------------------------------ search keywords
+/** Languages the "Tokenize" tool translates the Vietnamese text into. */
+export const KEYWORD_LOCALES = ["en", "fr", "zh", "ja", "ko"] as const;
+export type KeywordLocale = (typeof KEYWORD_LOCALES)[number];
+export type KeywordMap = Partial<Record<KeywordLocale, string>>;
+
+/** The Vietnamese text that gets translated: "name. short description". */
+export function keywordsSource(name: string | null, shortDescription: string | null): string {
+  const parts = [name, shortDescription].map((s) => (s || "").trim()).filter(Boolean);
+  return parts.join(". ");
+}
+
+/** FNV-1a of the source text: keywords whose hash differs are stale. */
+export function keywordsHash(name: string | null, shortDescription: string | null): string {
+  const text = keywordsSource(name, shortDescription);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+/** Keeps known languages with non-empty text (trimmed, max 500 chars). */
+export function cleanKeywords(v: unknown): KeywordMap {
+  const out: KeywordMap = {};
+  if (!v || typeof v !== "object") return out;
+  for (const k of KEYWORD_LOCALES) {
+    const s = (v as Record<string, unknown>)[k];
+    if (typeof s === "string" && s.trim()) out[k] = s.trim().slice(0, 500);
+  }
+  return out;
+}
+
+export const hasKeywords = (k: KeywordMap | null | undefined) =>
+  !!k && KEYWORD_LOCALES.some((l) => !!k[l]);
 
 export interface AdminCollection {
   id: number | null;

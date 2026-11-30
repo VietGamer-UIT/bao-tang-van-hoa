@@ -18,6 +18,7 @@ import { CATEGORY_ID } from "@/lib/consts/categories";
 import { parseExplicitCoords } from "@/lib/geoCoords";
 import similarityScore from "@/lib/fuzzySearching";
 import { getFilteredArtifacts } from "@/app/[locale]/search/getFilteredArtifacts";
+import { artifactKeywords } from "@/lib/searchKeywords";
 
 /**
  * Data access for artifacts & collections (Supabase).
@@ -165,12 +166,65 @@ const fetchArtifactPage = unstable_cache(
   { revalidate: DATA_REVALIDATE_SECONDS, tags: [ARTIFACTS_TAG] },
 );
 
+// Multilingual search keywords (admin "Tokenize"), read separately from the
+// artifacts so a failure here (e.g. column not migrated yet) never breaks the
+// site: search then simply runs without them.
+const KEYWORD_PAGE_SIZE = 1000;
+
+const fetchKeywordPage = unstable_cache(
+  async (page: number): Promise<{ items: [string, string][]; rawCount: number }> => {
+    const from = page * KEYWORD_PAGE_SIZE;
+    const { data, error } = await getSupabase()
+      .from("artifacts")
+      .select("id, keywords_i18n")
+      .eq("status", "ACTIVE")
+      .order("id", { ascending: false })
+      .range(from, from + KEYWORD_PAGE_SIZE - 1)
+      .returns<{ id: number; keywords_i18n: Record<string, unknown> | null }[]>();
+    if (error) throw new Error(`Supabase keywords page ${page}: ${error.message}`);
+    const rows = data || [];
+    const items: [string, string][] = [];
+    for (const row of rows) {
+      const text = Object.values(row.keywords_i18n || {})
+        .filter((v): v is string => typeof v === "string")
+        .join(" ")
+        .trim();
+      if (text) items.push([String(row.id), text]);
+    }
+    return { items, rawCount: rows.length };
+  },
+  ["supabase-artifact-keywords-v1"],
+  { revalidate: DATA_REVALIDATE_SECONDS, tags: [ARTIFACTS_TAG] },
+);
+
+let lastGoodKeywords: Map<string, string> = new Map();
+// Failures are not cached by unstable_cache: wait before asking again
+const KEYWORD_RETRY_MS = 10 * 60 * 1000;
+let keywordsFailedAt = 0;
+
+async function fetchKeywordsServer(): Promise<Map<string, string>> {
+  if (Date.now() - keywordsFailedAt < KEYWORD_RETRY_MS) return lastGoodKeywords;
+  try {
+    const all = new Map<string, string>();
+    for (let page = 0; page < MAX_ARTIFACT_PAGES; page++) {
+      const { items, rawCount } = await fetchKeywordPage(page);
+      for (const [id, text] of items) all.set(id, text);
+      if (rawCount < KEYWORD_PAGE_SIZE) break;
+    }
+    lastGoodKeywords = all;
+  } catch (err) {
+    keywordsFailedAt = Date.now();
+    console.error("Error fetching search keywords from Supabase:", err);
+  }
+  return lastGoodKeywords;
+}
+
 let lastGoodArtifacts: Artifact[] | null = null;
 let lastGoodSignature = "";
 
-/** Cheap content fingerprint (FNV-1a over the serialized list). */
-function signatureOf(artifacts: Artifact[]): string {
-  const text = JSON.stringify(artifacts);
+/** Cheap content fingerprint (FNV-1a over the serialized value). */
+function signatureOf(value: unknown): string {
+  const text = JSON.stringify(value);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -191,8 +245,13 @@ export const fetchArtifactsServer = cache(async (): Promise<Artifact[]> => {
     // The Data Cache hands back fresh copies on every request. Returning the
     // previous array when nothing changed keeps derived structures keyed by
     // it (the search index in lib/search.ts) warm across requests.
-    const signature = signatureOf(all);
+    const keywords = await fetchKeywordsServer();
+    const signature = `${signatureOf(all)}|${signatureOf([...keywords])}`;
     if (lastGoodArtifacts && signature === lastGoodSignature) return lastGoodArtifacts;
+    for (const a of all) {
+      const text = keywords.get(a.id);
+      if (text) artifactKeywords.set(a, text);
+    }
     lastGoodArtifacts = all;
     lastGoodSignature = signature;
     return all;

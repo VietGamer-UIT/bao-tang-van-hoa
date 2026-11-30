@@ -26,11 +26,19 @@
  * "và"...) are optional and weigh little. Results scoring under
  * MIN_RELATIVE_SCORE of the best one are dropped (weak description-only hits
  * when the query clearly names something).
+ *
+ * Cross-language: the "keywords" field holds the admin "Tokenize" translations
+ * (en / fr / zh / ja / ko, lib/searchKeywords.ts) and the category names in
+ * every locale. Chinese / Japanese / Korean have no spaces between words, so
+ * CJK text is indexed as character bigrams ("銅鼓" -> "銅鼓", "青銅器" ->
+ * "青銅", "銅器") and a CJK query run is ONE term that matches by the share of
+ * its bigrams found (>= CJK_MIN_OVERLAP), not word by word.
  */
 
 import type { Artifact } from "@/contexts/artifact";
 import type { Locale } from "@/lib/lang";
 import { getCategoryNames } from "@/lib/consts/categories";
+import { artifactKeywords } from "@/lib/searchKeywords";
 
 // ------------------------------------------------------------ text helpers
 /** Remove Vietnamese (and other Latin) diacritics: "Đồng" -> "Dong". */
@@ -53,6 +61,37 @@ function tokenize(s: string): string[] {
 
 const isNumeric = (w: string) => /^\p{N}+$/u.test(w);
 
+// ------------------------------------------------------------------- CJK
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const CJK_RUNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+/gu;
+const CJK_MIN_OVERLAP = 0.25;
+
+const isCjk = (w: string) => CJK_CHAR.test(w);
+
+/** "青銅器" -> ["青銅", "銅器"]; a single character stays as is. */
+function bigrams(run: string): string[] {
+  const chars = [...run];
+  if (chars.length < 2) return chars;
+  const out: string[] = [];
+  for (let i = 0; i + 1 < chars.length; i++) out.push(chars[i] + chars[i + 1]);
+  return out;
+}
+
+/** Splits a token into CJK and non-CJK runs ("abc銅鼓" -> ["abc", "銅鼓"]). */
+const scriptRuns = (w: string) => (isCjk(w) ? w.match(CJK_RUNS) || [w] : [w]);
+
+/** Index-side tokens: like tokenize(), with CJK runs turned into bigrams. */
+function indexTokens(s: string): string[] {
+  return tokenize(s).flatMap((w) => scriptRuns(w).flatMap((r) => (isCjk(r) ? bigrams(r) : [r])));
+}
+
+/** Query-side tokens: CJK runs are kept whole (one term each). */
+function queryTokens(s: string): string[] {
+  return tokenize(s).flatMap(scriptRuns);
+}
+
+const ALL_LOCALES: Locale[] = ["vi", "en", "fr", "zh", "ja", "ko"];
+
 /**
  * Function words: optional in queries and given a low weight. Only matched
  * WITH accents: unaccented they collide with content words ("den" = "đền"
@@ -72,7 +111,8 @@ type FieldKey =
   | "location"
   | "author"
   | "artifact_date"
-  | "description";
+  | "description"
+  | "keywords";
 
 /** How much a match in each field counts. */
 const FIELD_WEIGHTS: Record<FieldKey, number> = {
@@ -86,6 +126,8 @@ const FIELD_WEIGHTS: Record<FieldKey, number> = {
   // there counts as much as a category match (only the best match per field
   // counts, so a long description is not favoured just for its length).
   description: 4,
+  // Translations + category names in every language (cross-language search)
+  keywords: 4,
 };
 const FIELDS = Object.keys(FIELD_WEIGHTS) as FieldKey[];
 
@@ -111,6 +153,10 @@ export type SearchIndex = {
 
 function fieldText(a: Artifact, key: FieldKey, locale: Locale): string {
   if (key === "categories") return getCategoryNames(a.categories, locale);
+  if (key === "keywords") {
+    const names = ALL_LOCALES.filter((l) => l !== locale).map((l) => getCategoryNames(a.categories, l));
+    return [artifactKeywords.get(a) || "", ...names].join(" ");
+  }
   return (a[key] as string | undefined) || "";
 }
 
@@ -123,7 +169,7 @@ export function buildSearchIndex(artifacts: Artifact[], locale: Locale): SearchI
     const seen: Record<Mode, Set<string>> = { exact: new Set(), folded: new Set() };
 
     for (const key of FIELDS) {
-      const words = tokenize(fieldText(artifact, key, locale));
+      const words = indexTokens(fieldText(artifact, key, locale));
       exact[key] = words;
       folded[key] = words.map(foldAccents);
       for (const w of exact[key]) seen.exact.add(w);
@@ -204,13 +250,21 @@ type QueryTerm = {
   idf: number;
   /** vocabulary word -> match quality */
   matches: Map<string, number>;
+  /** CJK run: its bigrams, matched by overlap instead of word by word */
+  grams?: string[];
 };
 
 function buildTerms(words: string[], mode: Mode, index: SearchIndex): QueryTerm[] {
   const vocab = index.vocab[mode];
   const n = index.docs.length || 1;
 
-  const terms = words.map((word, i) => {
+  const terms = words.map((word, i): QueryTerm => {
+    if (isCjk(word)) {
+      const grams = [...new Set(bigrams(word))];
+      const idf =
+        grams.reduce((s, g) => s + Math.log(1 + n / ((vocab.docFreq.get(g) || 0) + 1)), 0) / grams.length;
+      return { key: word, optional: false, idf, matches: new Map(grams.map((g) => [g, Q_EXACT])), grams };
+    }
     const key = mode === "exact" ? word : foldAccents(word);
     const isLast = i === words.length - 1;
     const foldedLen = foldAccents(key).length;
@@ -256,6 +310,11 @@ function buildTerms(words: string[], mode: Mode, index: SearchIndex): QueryTerm[
 }
 
 function bestQuality(term: QueryTerm, words: string[]): number {
+  if (term.grams) {
+    const found = term.grams.filter((g) => words.includes(g)).length;
+    const share = found / term.grams.length;
+    return share >= CJK_MIN_OVERLAP ? share : 0;
+  }
   let best = 0;
   for (const w of words) {
     const q = term.matches.get(w);
@@ -338,7 +397,7 @@ export function searchArtifacts(
   artifacts: Artifact[],
   locale: Locale,
 ): ScoredArtifact[] {
-  const words = tokenize(query);
+  const words = queryTokens(query);
   if (words.length === 0) return artifacts.map((artifact) => ({ artifact, score: 1 }));
 
   const index = getSearchIndex(artifacts, locale);

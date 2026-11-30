@@ -8,13 +8,25 @@ import {
   ARTIFACT_STATUSES,
   artifactSeverity,
   fieldSeverity,
+  hasKeywords,
+  keywordsHash,
+  KEYWORD_LOCALES,
   type AdminArtifact,
+  type KeywordMap,
   type AdminCollection,
   type ArtifactStatus,
 } from "@/lib/adminTypes";
 
 import { useAdminFetch } from "../_components/AdminGate";
 import { useEditor } from "../_components/useEditor";
+import BatchTools from "../_components/BatchTools";
+import {
+  canGeocode,
+  generateColors,
+  generateGps,
+  generateKeywords,
+  onTranslatorStatus,
+} from "../_components/tools";
 import {
   AdminTable,
   EditDialog,
@@ -45,6 +57,8 @@ type Form = {
   status: ArtifactStatus;
   category_ids: number[];
   collection_ids: number[];
+  keywords: KeywordMap;
+  keywords_hash: string | null;
 };
 
 const EMPTY: Form = {
@@ -63,6 +77,8 @@ const EMPTY: Form = {
   status: "PENDING",
   category_ids: [],
   collection_ids: [],
+  keywords: {},
+  keywords_hash: null,
 };
 
 function toForm(a: AdminArtifact): Form {
@@ -83,6 +99,8 @@ function toForm(a: AdminArtifact): Form {
     status: a.status,
     category_ids: [...a.category_ids].sort((x, y) => x - y),
     collection_ids: [...a.collection_ids].sort((x, y) => x - y),
+    keywords: { ...a.keywords_i18n },
+    keywords_hash: a.keywords_hash,
   };
 }
 
@@ -118,6 +136,12 @@ function fromForm(f: Form): AdminArtifact {
     status: f.status,
     category_ids: f.category_ids,
     collection_ids: f.collection_ids,
+    keywords_i18n: Object.fromEntries(
+      Object.entries(f.keywords || {})
+        .map(([k, v]) => [k, (v || "").trim()])
+        .filter(([, v]) => v),
+    ),
+    keywords_hash: f.keywords_hash ?? null,
   };
 }
 
@@ -137,6 +161,22 @@ export default function ArtifactsAdminPage() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const editor = useEditor<Form>("artifact");
+  // Dialog tools: they only fill the form, Submit saves
+  const [tool, setTool] = useState<"colors" | "gps" | "tokenize" | null>(null);
+  const [gpsPlace, setGpsPlace] = useState("");
+  const editingKey = editor.editing?.key;
+  useEffect(() => setGpsPlace(""), [editingKey]);
+
+  async function runTool(id: "colors" | "gps" | "tokenize", fn: () => Promise<void>) {
+    setTool(id);
+    try {
+      await fn();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setTool(null);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -219,7 +259,8 @@ export default function ArtifactsAdminPage() {
   const set = editor.update;
 
   return (
-    <>
+    <div className="flex flex-col gap-3 lg:flex-row">
+      <div className="min-w-0 flex-1">
       <Toolbar
         query={query}
         onQuery={(v) => {
@@ -261,6 +302,14 @@ export default function ArtifactsAdminPage() {
         loading={loading}
       />
       <Pager {...pager} />
+      </div>
+
+      <aside className="shrink-0 lg:w-72">
+        <BatchTools
+          items={items}
+          onSaved={(id, patch) => setItems((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)))}
+        />
+      </aside>
 
       {d && (
         <EditDialog
@@ -367,12 +416,35 @@ export default function ArtifactsAdminPage() {
 
             <Field label="Coordinates" hint="lat, lng" severity={fieldSeverity("coordinates", d.coordinates)}>
               {(c) => (
-                <input
-                  className={c}
-                  placeholder="10.7629, 106.738"
-                  value={d.coordinates}
-                  onChange={(e) => set({ coordinates: e.target.value })}
-                />
+                <>
+                  <div className="flex items-center gap-1">
+                    <input
+                      className={c}
+                      placeholder="10.7629, 106.738"
+                      value={d.coordinates}
+                      onChange={(e) => set({ coordinates: e.target.value })}
+                    />
+                    <ToolButton
+                      label="Generate GPS"
+                      busy={tool === "gps"}
+                      disabled={!!tool || !canGeocode(d.category_ids, d.location)}
+                      title={
+                        canGeocode(d.category_ids, d.location)
+                          ? "Look up coordinates from name + location (OpenStreetMap)"
+                          : "Only for Architecture artifacts with a location"
+                      }
+                      onClick={() =>
+                        runTool("gps", async () => {
+                          const r = await generateGps(fetchJson, d.name, d.location);
+                          if (!r) throw new Error("No place found in Vietnam for this name / location");
+                          set({ coordinates: r.coordinates.join(", ") });
+                          setGpsPlace(r.place);
+                        })
+                      }
+                    />
+                  </div>
+                  {gpsPlace && <div className="mt-0.5 text-[11px] text-slate-500">Matched: {gpsPlace}</div>}
+                </>
               )}
             </Field>
 
@@ -383,13 +455,38 @@ export default function ArtifactsAdminPage() {
                   {(list(d.colors, /\s+/) || []).map((col, i) => (
                     <span key={i} className="h-5 w-5 shrink-0 rounded border border-slate-300" style={{ background: col }} />
                   ))}
+                  <ToolButton
+                    label="Generate colors"
+                    busy={tool === "colors"}
+                    disabled={!!tool || !d.main_image_url.trim()}
+                    title="5 dominant colours of the main image"
+                    onClick={() =>
+                      runTool("colors", async () => {
+                        set({ colors: (await generateColors(fetchJson, d.main_image_url)).join(" ") });
+                      })
+                    }
+                  />
                 </div>
               )}
             </Field>
+
+            <KeywordsSection
+              keywords={d.keywords || {}}
+              stale={hasKeywords(d.keywords) && d.keywords_hash !== keywordsHash(d.name, d.short_description)}
+              busy={tool === "tokenize"}
+              disabled={!!tool || !(d.name.trim() || d.short_description.trim())}
+              onChange={(keywords) => set({ keywords })}
+              onTokenize={() =>
+                runTool("tokenize", async () => {
+                  const k = await generateKeywords(d.name, d.short_description);
+                  set({ keywords: k.keywords_i18n, keywords_hash: k.keywords_hash });
+                })
+              }
+            />
           </div>
         </EditDialog>
       )}
-    </>
+    </div>
   );
 }
 
@@ -473,6 +570,99 @@ function RelationSidebar({
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+// ------------------------------------------------------- dialog tools
+function ToolButton({
+  label,
+  busy,
+  disabled,
+  title,
+  onClick,
+}: {
+  label: string;
+  busy: boolean;
+  disabled: boolean;
+  title: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      disabled={disabled}
+      onClick={(e) => {
+        e.preventDefault(); // it sits inside a <label>
+        onClick();
+      }}
+      className="shrink-0 whitespace-nowrap rounded border border-slate-300 bg-white px-2 py-1 text-[11px] hover:bg-slate-100 disabled:opacity-40"
+    >
+      {busy ? "Working…" : label}
+    </button>
+  );
+}
+
+const KEYWORD_LABELS: Record<(typeof KEYWORD_LOCALES)[number], string> = {
+  en: "English",
+  fr: "Français",
+  zh: "中文",
+  ja: "日本語",
+  ko: "한국어",
+};
+
+function KeywordsSection({
+  keywords,
+  stale,
+  busy,
+  disabled,
+  onChange,
+  onTokenize,
+}: {
+  keywords: KeywordMap;
+  stale: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onChange: (k: KeywordMap) => void;
+  onTokenize: () => void;
+}) {
+  const [status, setStatus] = useState("");
+  useEffect(() => onTranslatorStatus(setStatus), []);
+
+  return (
+    <div className="rounded border border-slate-200 p-2 sm:col-span-2">
+      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium text-slate-600">Search keywords</span>
+        <span className="text-[11px] text-slate-400">(translations of name + short description, for cross-language search)</span>
+        {stale && (
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+            stale: name / short description changed
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-2">
+          {busy && status && <span className="text-[11px] text-slate-500">{status}</span>}
+          <ToolButton
+            label="Tokenize"
+            busy={busy}
+            disabled={disabled}
+            title="Translate name + short description into en / fr / zh / ja / ko (runs in this browser)"
+            onClick={onTokenize}
+          />
+        </span>
+      </div>
+      <div className="grid gap-1.5 sm:grid-cols-2">
+        {KEYWORD_LOCALES.map((l) => (
+          <label key={l} className="flex items-center gap-1.5">
+            <span className="w-14 shrink-0 text-[11px] text-slate-500">{KEYWORD_LABELS[l]}</span>
+            <input
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-600"
+              value={keywords[l] || ""}
+              onChange={(e) => onChange({ ...keywords, [l]: e.target.value })}
+            />
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
