@@ -16,6 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/references",
     "/badge",
     "/download",
+    "/supporting",
   ];
 
   const entries: MetadataRoute.Sitemap = [];

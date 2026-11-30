@@ -178,12 +178,11 @@ export default function Navbar({
           </Link>
 
           {/* Contribute */}
-          <a
-            href="https://forms.gle/dmjtuKRCcX9WN9h8A"
-            target="_blank"
-            rel="noopener noreferrer"
+          <Link
+            href={`/${locale}/supporting`}
+            hrefLang={locale}
             title={dict.nav_contribute}
-            className="btn hidden sm:flex items-center justify-center p-2.5 md:px-3 md:py-2 md:space-x-1 rounded-full md:rounded-sm text-stone-500 hover:text-viet-red hover:bg-stone-200 md:hover:bg-transparent dark:hover:bg-stone-800 md:dark:hover:bg-transparent transition-all"
+            className={`btn hidden sm:flex items-center justify-center p-2.5 md:px-3 md:py-2 md:space-x-1 rounded-full md:rounded-sm hover:text-viet-red hover:bg-stone-200 md:hover:bg-transparent dark:hover:bg-stone-800 md:dark:hover:bg-transparent transition-all ${pathname.includes("/supporting") ? "text-viet-red" : "text-stone-500"}`}
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -204,7 +203,7 @@ export default function Navbar({
             <span className="hidden md:inline text-[10px] font-extrabold uppercase tracking-wider">
               {dict.nav_contribute}
             </span>
-          </a>
+          </Link>
 
           {/* Saved */}
           <Link
@@ -317,14 +316,13 @@ export default function Navbar({
                       {dict[link.labelId]}
                     </Link>
                   ))}
-                  <a
-                    href="https://forms.gle/dmjtuKRCcX9WN9h8A"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="sm:hidden whitespace-nowrap text-left px-4 py-2 text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-700 hover:text-viet-red transition-colors flex justify-between items-center text-stone-600 dark:text-stone-300 border-t border-stone-100 dark:border-stone-700 mt-1 pt-2"
+                  <Link
+                    href={`/${locale}/supporting`}
+                    hrefLang={locale}
+                    className={`sm:hidden whitespace-nowrap text-left px-4 py-2 text-xs font-medium hover:bg-stone-50 dark:hover:bg-stone-700 hover:text-viet-red transition-colors flex justify-between items-center border-t border-stone-100 dark:border-stone-700 mt-1 pt-2 ${pathname.includes("/supporting") ? "text-viet-red bg-stone-50 dark:bg-stone-700 font-extrabold" : "text-stone-600 dark:text-stone-300"}`}
                   >
                     {dict.nav_contribute}
-                  </a>
+                  </Link>
                 </motion.div>
               )}
             </AnimatePresence>
