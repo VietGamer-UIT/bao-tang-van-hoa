@@ -12,6 +12,28 @@ import { ToastContainer } from "react-toastify";
 const TOKEN_KEY = "admin-token";
 
 type FetchJson = <T>(url: string, init?: RequestInit) => Promise<T>;
+
+/** Error thrown by fetchJson, with the HTTP status. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** 409: the row changed since this admin loaded it (optimistic locking). */
+export const isConflict = (err: unknown) => err instanceof ApiError && err.status === 409;
+
+/** Asks whether to overwrite someone else's changes. */
+export function confirmOverwrite(what: string) {
+  return window.confirm(
+    `${what} was changed by someone else after you opened it.\n\n` +
+      `OK: overwrite their changes with your version.\n` +
+      `Cancel: keep your edits open (nothing saved). Close and reopen the item to see the latest version.`,
+  );
+}
 const AdminContext = createContext<FetchJson | null>(null);
 
 /** fetch() for /api/admin/*: adds the token, throws the API error message. */
@@ -70,7 +92,7 @@ export default function AdminGate({ children }: { children: React.ReactNode }) {
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) logout();
-      if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+      if (!res.ok) throw new ApiError(body.error || `Request failed (${res.status})`, res.status);
       return body;
     },
     [token, logout],

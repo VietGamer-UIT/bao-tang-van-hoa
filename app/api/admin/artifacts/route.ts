@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 const PAGE = 1000; // PostgREST max-rows
 const SELECT = `
-  id, created_at, name, short_description, description, main_image_url,
+  id, created_at, updated_at, name, short_description, description, main_image_url,
   supporting_image_urls, author, contributor, artifact_date, location,
   coordinates, colors, status, keywords_i18n, keywords_hash,
   artifact_category ( category_id ),
@@ -23,17 +23,18 @@ type Row = Omit<AdminArtifact, "category_ids" | "collection_ids"> & {
   artifact_collection: { collection_id: number }[] | null;
 };
 
-/** Every artifact (all statuses) with its relations, newest first. */
+/** Every artifact (all statuses) with its relations, newest first; ?id= for one. */
 export async function GET(request: NextRequest) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 
+  const onlyId = Number(request.nextUrl.searchParams.get("id"));
   const supabase = getSupabaseAdmin();
   const items: AdminArtifact[] = [];
   for (let from = 0; from < 100 * PAGE; from += PAGE) {
-    const { data, error } = await supabase
-      .from("artifacts")
-      .select(SELECT)
+    let q = supabase.from("artifacts").select(SELECT);
+    if (Number.isInteger(onlyId) && onlyId > 0) q = q.eq("id", onlyId);
+    const { data, error } = await q
       .order("id", { ascending: false })
       .range(from, from + PAGE - 1)
       .returns<Row[]>();
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
   const denied = requireAdmin(request);
   if (denied) return denied;
 
-  let body: Partial<AdminArtifact>;
+  let body: Partial<AdminArtifact> & { force?: boolean };
   try {
     body = await request.json();
   } catch {
@@ -113,14 +114,20 @@ export async function POST(request: NextRequest) {
     collection_ids: idList(body.collection_ids),
     keywords_i18n: cleanKeywords(body.keywords_i18n),
     keywords_hash: text(body.keywords_hash),
+    // Optimistic locking: the version the admin loaded, or force to overwrite
+    expected_updated_at: text(body.updated_at),
+    force: body.force === true,
   };
 
-  const { data, error } = await getSupabaseAdmin().rpc("admin_save_artifact", { p: payload });
-  if (error) return jsonError(error.message);
+  const supabase = getSupabaseAdmin();
+  const { data, error } = await supabase.rpc("admin_save_artifact", { p: payload });
+  if (error) return jsonError(error.message, error.code === "PT409" ? 409 : 500);
+  const savedId = Number(data);
 
   // Public pages pick up the change on their next request
   revalidateTag(ARTIFACTS_TAG, { expire: 0 });
   revalidateTag(COLLECTIONS_TAG, { expire: 0 });
 
-  return NextResponse.json({ id: Number(data) }, { headers: NO_STORE });
+  const { data: row } = await supabase.from("artifacts").select("updated_at").eq("id", savedId).single();
+  return NextResponse.json({ id: savedId, updated_at: row?.updated_at ?? null }, { headers: NO_STORE });
 }

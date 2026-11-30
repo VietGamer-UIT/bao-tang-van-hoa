@@ -5,7 +5,7 @@ import { toast } from "react-toastify";
 
 import { hasKeywords, type AdminArtifact } from "@/lib/adminTypes";
 
-import { useAdminFetch } from "./AdminGate";
+import { isConflict, useAdminFetch } from "./AdminGate";
 import { Thumb } from "./ui";
 import {
   canGeocode,
@@ -22,7 +22,9 @@ import {
  * a time, so stopping keeps what is done and a new run skips it.
  */
 type ToolId = "colors" | "gps" | "tokenize";
-type Patch = Partial<Pick<AdminArtifact, "colors" | "coordinates" | "keywords_i18n" | "keywords_hash">>;
+type Patch = Partial<
+  Pick<AdminArtifact, "colors" | "coordinates" | "keywords_i18n" | "keywords_hash" | "updated_at">
+>;
 
 const isEmpty = (v: unknown[] | null | undefined) => !v || v.length === 0;
 
@@ -126,16 +128,17 @@ export default function BatchTools({
         if (!result) {
           add(`#${a.id} ${a.name}: no result`);
         } else {
-          await fetchJson("/api/admin/artifacts/fields", {
+          // updated_at = the version this list loaded: skipped if someone changed the row since
+          const { updated_at } = await fetchJson<{ updated_at: string }>("/api/admin/artifacts/fields", {
             method: "PATCH",
-            body: JSON.stringify({ id: a.id, ...result.patch }),
+            body: JSON.stringify({ id: a.id, updated_at: a.updated_at, ...result.patch }),
           });
-          onSaved(a.id!, result.patch);
+          onSaved(a.id!, { ...result.patch, updated_at });
           ok++;
           add(`#${a.id} ${a.name}: ${result.note}`);
         }
       } catch (err) {
-        add(`#${a.id} ${a.name}: ✗ ${(err as Error).message}`);
+        add(`#${a.id} ${a.name}: ${isConflict(err) ? "skipped, " : "✗ "}${(err as Error).message}`);
       }
       setProgress({ done: i + 1, total: list.length, ok });
     }

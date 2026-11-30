@@ -6,6 +6,8 @@ export type ArtifactStatus = (typeof ARTIFACT_STATUSES)[number];
 export interface AdminArtifact {
   id: number | null; // null = not created yet
   created_at?: string;
+  /** Row version for optimistic locking (sent back unchanged on save) */
+  updated_at?: string | null;
   name: string | null;
   short_description: string | null;
   description: string | null;
@@ -63,6 +65,7 @@ export const hasKeywords = (k: KeywordMap | null | undefined) =>
 
 export interface AdminCollection {
   id: number | null;
+  updated_at?: string | null;
   name: string | null;
   description: string | null;
 }

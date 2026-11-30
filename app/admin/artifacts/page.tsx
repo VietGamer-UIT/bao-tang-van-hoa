@@ -17,7 +17,7 @@ import {
   type ArtifactStatus,
 } from "@/lib/adminTypes";
 
-import { useAdminFetch } from "../_components/AdminGate";
+import { confirmOverwrite, isConflict, useAdminFetch } from "../_components/AdminGate";
 import { useEditor } from "../_components/useEditor";
 import BatchTools from "../_components/BatchTools";
 import {
@@ -43,6 +43,7 @@ import {
 type Form = {
   id: number | null;
   created_at?: string;
+  updated_at?: string | null; // version loaded, sent back for the conflict check
   name: string;
   short_description: string;
   description: string;
@@ -85,6 +86,7 @@ function toForm(a: AdminArtifact): Form {
   return {
     id: a.id,
     created_at: a.created_at,
+    updated_at: a.updated_at ?? null,
     name: a.name || "",
     short_description: a.short_description || "",
     description: a.description || "",
@@ -122,6 +124,7 @@ function fromForm(f: Form): AdminArtifact {
   return {
     id: f.id,
     created_at: f.created_at,
+    updated_at: f.updated_at ?? null,
     name: str(f.name),
     short_description: str(f.short_description),
     description: str(f.description),
@@ -227,7 +230,20 @@ export default function ArtifactsAdminPage() {
     },
   ];
 
-  async function submit() {
+  /** Reloads one artifact from the database into the table. */
+  const refreshRow = useCallback(
+    async (id: number) => {
+      try {
+        const { items: rows } = await fetchJson<{ items: AdminArtifact[] }>(`/api/admin/artifacts?id=${id}`);
+        if (rows[0]) setItems((prev) => prev.map((a) => (a.id === id ? rows[0] : a)));
+      } catch {
+        // the table just stays as it was
+      }
+    },
+    [fetchJson],
+  );
+
+  async function submit(force = false) {
     if (!editor.draft) return;
     let payload: AdminArtifact;
     try {
@@ -238,17 +254,24 @@ export default function ArtifactsAdminPage() {
     }
     setBusy(true);
     try {
-      const { id } = await fetchJson<{ id: number }>("/api/admin/artifacts", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const saved = { ...payload, id };
+      const { id, updated_at } = await fetchJson<{ id: number; updated_at: string | null }>(
+        "/api/admin/artifacts",
+        { method: "POST", body: JSON.stringify({ ...payload, force }) },
+      );
+      const saved = { ...payload, id, updated_at };
       setItems((prev) =>
         payload.id === null ? [saved, ...prev] : prev.map((a) => (a.id === id ? saved : a)),
       );
       editor.finish();
       toast.success(payload.id === null ? `Created artifact #${id}` : `Saved artifact #${id}`);
     } catch (err) {
+      if (isConflict(err) && payload.id !== null) {
+        // Someone else saved this artifact since it was opened
+        refreshRow(payload.id);
+        setBusy(false);
+        if (confirmOverwrite(`Artifact #${payload.id}`)) await submit(true);
+        return;
+      }
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
@@ -317,7 +340,7 @@ export default function ArtifactsAdminPage() {
           dirty={editor.dirty}
           busy={busy}
           onClose={editor.close}
-          onSubmit={submit}
+          onSubmit={() => submit()}
           sidebar={
             <RelationSidebar
               categoryIds={d.category_ids}

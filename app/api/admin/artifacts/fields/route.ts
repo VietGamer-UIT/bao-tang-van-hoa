@@ -13,6 +13,8 @@ const HEX = /^#[0-9A-F]{6}$/i;
  * Batch tools (admin sidebar): update only colors / coordinates / keywords of
  * one artifact, leaving every other field and its relations untouched.
  * Does not revalidate: the batch calls /api/admin/revalidate once at the end.
+ * Optimistic locking: with `updated_at` (the version the batch saw), the row
+ * is written only if nobody changed it since; otherwise 409 and nothing saved.
  */
 export async function PATCH(request: NextRequest) {
   const denied = requireAdmin(request);
@@ -53,13 +55,18 @@ export async function PATCH(request: NextRequest) {
 
   if (Object.keys(update).length === 0) return jsonError("Nothing to update", 400);
 
-  const { data, error } = await getSupabaseAdmin()
-    .from("artifacts")
-    .update(update)
-    .eq("id", id)
-    .select("id");
+  const supabase = getSupabaseAdmin();
+  let q = supabase.from("artifacts").update(update).eq("id", id);
+  if (typeof body.updated_at === "string" && body.updated_at) q = q.eq("updated_at", body.updated_at);
+  const { data, error } = await q.select("id, updated_at");
   if (error) return jsonError(error.message);
-  if (!data || data.length === 0) return jsonError(`Artifact ${id} not found`, 404);
 
-  return NextResponse.json({ id }, { headers: NO_STORE });
+  if (!data || data.length === 0) {
+    const { data: exists } = await supabase.from("artifacts").select("id").eq("id", id).maybeSingle();
+    return exists
+      ? jsonError(`Artifact ${id} was changed by someone else; reload the page to include it`, 409)
+      : jsonError(`Artifact ${id} not found`, 404);
+  }
+
+  return NextResponse.json({ id, updated_at: data[0].updated_at }, { headers: NO_STORE });
 }

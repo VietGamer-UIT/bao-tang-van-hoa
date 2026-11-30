@@ -5,7 +5,7 @@ import { toast } from "react-toastify";
 
 import { collectionSeverity, fieldSeverity, type AdminCollection } from "@/lib/adminTypes";
 
-import { useAdminFetch } from "../_components/AdminGate";
+import { confirmOverwrite, isConflict, useAdminFetch } from "../_components/AdminGate";
 import { useEditor } from "../_components/useEditor";
 import {
   AdminTable,
@@ -18,10 +18,12 @@ import {
   type Column,
 } from "../_components/ui";
 
-type Form = { id: number | null; name: string; description: string };
+// updated_at: the version loaded, sent back for the conflict check
+type Form = { id: number | null; updated_at?: string | null; name: string; description: string };
 
 const toForm = (c: AdminCollection): Form => ({
   id: c.id,
+  updated_at: c.updated_at ?? null,
   name: c.name || "",
   description: c.description || "",
 });
@@ -73,27 +75,35 @@ export default function CollectionsAdminPage() {
     },
   ];
 
-  async function submit() {
+  async function submit(force = false) {
     const d = editor.draft;
     if (!d) return;
     const payload: AdminCollection = {
       id: d.id,
+      updated_at: d.updated_at ?? null,
       name: d.name.trim() || null,
       description: d.description.trim() || null,
     };
     setBusy(true);
     try {
-      const { id } = await fetchJson<{ id: number }>("/api/admin/collections", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-      const saved = { ...payload, id };
+      const { id, updated_at } = await fetchJson<{ id: number; updated_at: string | null }>(
+        "/api/admin/collections",
+        { method: "POST", body: JSON.stringify({ ...payload, force }) },
+      );
+      const saved = { ...payload, id, updated_at };
       setItems((prev) =>
         payload.id === null ? [saved, ...prev] : prev.map((c) => (c.id === id ? saved : c)),
       );
       editor.finish();
       toast.success(payload.id === null ? `Created collection #${id}` : `Saved collection #${id}`);
     } catch (err) {
+      if (isConflict(err) && payload.id !== null) {
+        // Someone else saved this collection since it was opened: refresh the table
+        load();
+        setBusy(false);
+        if (confirmOverwrite(`Collection #${payload.id}`)) await submit(true);
+        return;
+      }
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
@@ -138,7 +148,7 @@ export default function CollectionsAdminPage() {
           dirty={editor.dirty}
           busy={busy}
           onClose={editor.close}
-          onSubmit={submit}
+          onSubmit={() => submit()}
         >
           <div className="grid gap-3">
             <Field label="Name" severity={fieldSeverity("name", d.name)}>
