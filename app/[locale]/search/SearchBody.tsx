@@ -173,7 +173,7 @@ export default function SearchBody({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            // Nhấn Enter: tìm kiếm ngay lập tức, không debounce.
+            // Nhấn Enter: tìm kiếm ngay lập tức.
             // Bỏ qua khi bộ gõ (IME) đang ghép ký tự để không tìm giữa chừng.
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault(); // tránh form submit lần nữa

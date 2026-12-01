@@ -150,6 +150,42 @@ function fromForm(f: Form): AdminArtifact {
   };
 }
 
+/** What the coordinates were geocoded from: the location of an architecture artifact. */
+const geoSource = (f: Form) => (canGeocode(f.category_ids, f.location) ? f.location.trim() : null);
+
+/**
+ * Data derived from other fields goes stale when its source is edited:
+ *   - colors come from the main image: changing the image clears them,
+ *   - coordinates of an architecture artifact come from its location:
+ *     changing the location or removing the architecture category clears them.
+ * Values regenerated after the edit are kept, and putting the source back
+ * restores the original values.
+ */
+function invalidateDerived(original: Form, draft: Form, patch: Partial<Form>) {
+  const next = { ...draft, ...patch };
+  const out: Partial<Form> = { ...patch };
+  const cleared: string[] = [];
+
+  if ("main_image_url" in patch) {
+    const changed = next.main_image_url.trim() !== original.main_image_url.trim();
+    if (changed && original.colors && draft.colors === original.colors) {
+      out.colors = "";
+      cleared.push("colors");
+    } else if (!changed && !draft.colors) out.colors = original.colors;
+  }
+
+  const origGeo = geoSource(original);
+  if (origGeo !== null && ("location" in patch || "category_ids" in patch)) {
+    const changed = geoSource(next) !== origGeo;
+    if (changed && original.coordinates && draft.coordinates === original.coordinates) {
+      out.coordinates = "";
+      cleared.push("coordinates");
+    } else if (!changed && !draft.coordinates) out.coordinates = original.coordinates;
+  }
+
+  return { patch: out, cleared };
+}
+
 const STATUS_BADGE: Record<ArtifactStatus, string> = {
   ACTIVE: "bg-green-100 text-green-800",
   PENDING: "bg-amber-100 text-amber-800",
@@ -281,7 +317,14 @@ export default function ArtifactsAdminPage() {
   }
 
   const d = editor.draft;
-  const set = editor.update;
+  const original = editor.editing?.original;
+  const set = (patch: Partial<Form>) => {
+    if (d && original) {
+      const { patch: full, cleared } = invalidateDerived(original, d, patch);
+      if (cleared.length) toast.info(`Cleared ${cleared.join(" and ")}: regenerate if needed`);
+      editor.update(full);
+    } else editor.update(patch);
+  };
 
   return (
     <div className="flex flex-col gap-3 lg:flex-row">

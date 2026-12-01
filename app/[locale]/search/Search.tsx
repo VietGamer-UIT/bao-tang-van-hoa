@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback, useTransition } from "react";
+import { useEffect, useState, useCallback, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -10,6 +10,14 @@ import { Locale } from "@/lib/lang";
 import SearchPanelHeader from "@/app/[locale]/search/SearchHeader";
 import SearchBody from "@/app/[locale]/search/SearchBody";
 import SearchResult from "@/app/[locale]/search/SearchResult";
+
+type AppliedFilters = {
+  q: string;
+  cats: number[];
+  excludeCats: number[];
+  colors: string[];
+  excludeColors: string[];
+};
 
 export default function Search({
   locale,
@@ -48,10 +56,16 @@ export default function Search({
       : [];
 
   // Filters state
-  // query: nội dung đang gõ trong ô tìm kiếm (chưa áp dụng)
-  // appliedQuery: từ khóa đã áp dụng, chỉ đổi khi nhấn Enter / nút tìm kiếm (giống trang /collection)
+  // query / cats / colors...: lựa chọn đang chỉnh trên UI (chưa áp dụng)
+  // applied: bộ lọc đã áp dụng, chỉ đổi khi nhấn Enter / nút tìm kiếm
   const [query, setQuery] = useState<string>(initQuery);
-  const [appliedQuery, setAppliedQuery] = useState<string>(initQuery);
+  const [applied, setApplied] = useState<AppliedFilters>(() => ({
+    q: initQuery,
+    cats: initCats,
+    excludeCats: initExcludeCats,
+    colors: parsedInitColors,
+    excludeColors: initExcludeColors,
+  }));
   const [cats, setCats] = useState<number[]>(initCats);
   const [excludeCats, setExcludeCats] = useState<number[]>(initExcludeCats);
   const [colors, setColors] = useState<string[]>(parsedInitColors);
@@ -156,74 +170,43 @@ export default function Search({
     setExcludeColors([]);
   }
 
-  // Reset filters
+  // Reset filters (áp dụng ngay để trả về trạng thái ban đầu)
   function handleResetFilters() {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
     setQuery("");
-    setAppliedQuery("");
     setCats([]);
     setExcludeCats([]);
     setColors([]);
     setExcludeColors([]);
-    prevFilterKey.current = "||||";
+    const empty: AppliedFilters = { q: "", cats: [], excludeCats: [], colors: [], excludeColors: [] };
+    setApplied(empty);
     setCurrentPage(1);
     syncUrl("", [], [], [], [], 1);
   }
 
-  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevFilterKey = useRef(
-    `${initQuery}|${initCats.join(",")}|${(initExcludeCats || []).join(",")}|${parsedInitColors.join(",")}|${(initExcludeColors || []).join(",")}`,
-  );
-
-  // Tự động lọc với debounce nhẹ (250ms) khi đổi danh mục / màu sắc.
-  // Từ khóa văn bản KHÔNG tự lọc khi gõ, chỉ áp dụng khi nhấn Enter / nút tìm kiếm.
-  useEffect(() => {
-    const currentFilterKey = `${appliedQuery}|${cats.join(",")}|${excludeCats.join(",")}|${colors.join(",")}|${excludeColors.join(",")}`;
-    // Nếu chỉ có page hoặc re-render mà tiêu chí filter không đổi thì không reset page về 1
-    if (prevFilterKey.current === currentFilterKey) {
-      return;
-    }
-    prevFilterKey.current = currentFilterKey;
-
-    const timer = setTimeout(() => {
-      debounceTimer.current = null;
-      setCurrentPage(1);
-      syncUrl(appliedQuery, cats, excludeCats, colors, excludeColors, 1);
-    }, 250);
-    debounceTimer.current = timer;
-
-    return () => clearTimeout(timer);
-  }, [
-    appliedQuery,
-    cats,
-    excludeCats,
-    colors,
-    excludeColors,
-    syncUrl,
-  ]);
-
-  // Xử lý khi nhấn nút "Tìm kiếm ngay" hoặc nhấn Enter
+  // Tìm kiếm CHỈ chạy khi nhấn Enter trong ô tìm kiếm hoặc bấm nút tìm kiếm
+  // (icon bên phải ô tìm kiếm / nút ở cuối bộ lọc). Không có debounce, không tự lọc.
   function handleSearchSubmit() {
-    // Hủy lượt lọc debounce đang chờ (nếu có) để tìm kiếm chạy ngay lập tức
-    if (debounceTimer.current) {
-      clearTimeout(debounceTimer.current);
-      debounceTimer.current = null;
-    }
     const q = query.trim();
     setQuery(q);
-    setAppliedQuery(q);
-    prevFilterKey.current = `${q}|${cats.join(",")}|${excludeCats.join(",")}|${colors.join(",")}|${excludeColors.join(",")}`;
+    setApplied({ q, cats, excludeCats, colors, excludeColors });
     setCurrentPage(1);
     syncUrl(q, cats, excludeCats, colors, excludeColors, 1);
   }
 
-  // Xử lý khi thay đổi trang từ danh sách kết quả
+  // Phân trang dùng bộ lọc ĐÃ ÁP DỤNG, không dùng các lựa chọn chưa bấm tìm kiếm
   const handlePageChange = useCallback(
     (newPage: number) => {
       setCurrentPage(newPage);
-      syncUrl(appliedQuery, cats, excludeCats, colors, excludeColors, newPage);
+      syncUrl(
+        applied.q,
+        applied.cats,
+        applied.excludeCats,
+        applied.colors,
+        applied.excludeColors,
+        newPage,
+      );
     },
-    [appliedQuery, cats, excludeCats, colors, excludeColors, syncUrl],
+    [applied, syncUrl],
   );
 
   return (
