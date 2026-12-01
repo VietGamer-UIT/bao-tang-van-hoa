@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import type { Locale } from "@/lib/lang";
 import type { ArtifactSummary } from "@/contexts/artifact";
 import { CATEGORY_ID, getCategory } from "@/lib/consts/categories";
-import { getImgUrl } from "@/lib/imgProcessor";
+import { getSourceImgUrl } from "@/lib/imgProcessor";
 import SkeletonImage from "@/components/SkeletonImage";
 
 const BADGE_IDS = [
@@ -49,7 +49,9 @@ export default function ArtifactCard({
     >
       <div className="overflow-hidden relative flex items-center justify-center aspect-square">
         <SkeletonImage
-          src={getImgUrl(item.main_image, 500)}
+          // No /api/img proxy: googleusercontent is resized by Google (=w500), other
+          // hosts are loaded as-is from the source
+          src={getSourceImgUrl(item.main_image, 500)}
           alt={`${item.name}${item.artifact_date ? ` (${item.artifact_date})` : ""} - Hiện vật Hàm Anh Các`}
           loading="lazy"
           decoding="async"

@@ -1,24 +1,97 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Severity } from "@/lib/adminTypes";
-import { getImgUrl } from "@/lib/imgProcessor";
+import { getImgUrl, getSourceImgUrl } from "@/lib/imgProcessor";
 import SkeletonImage from "@/components/SkeletonImage";
 
-/** Small square image with the site's shimmering skeleton while loading. */
+/**
+ * Small square image with the site's shimmering skeleton while loading.
+ * Clicking it opens the image in a popup (without triggering the row click).
+ */
 export function Thumb({ url, size = 32 }: { url: string | null; size?: number }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div style={{ width: size, height: size }} className="shrink-0 overflow-hidden rounded bg-slate-200">
-      {url && (
-        <SkeletonImage
-          src={getImgUrl(url, size * 2)}
-          alt=""
-          loading="lazy"
-          className="h-full w-full object-cover"
-          fallbackClassName="object-contain! p-1 opacity-50"
-        />
-      )}
-    </div>
+    <>
+      <div
+        style={{ width: size, height: size }}
+        className={`shrink-0 overflow-hidden rounded bg-slate-200 ${url ? "cursor-zoom-in hover:ring-2 hover:ring-slate-500" : ""}`}
+        onClick={(e) => {
+          if (!url) return;
+          e.preventDefault(); // e.g. inside a <label>
+          e.stopPropagation(); // do not open the row's edit dialog
+          setOpen(true);
+        }}
+      >
+        {url && (
+          <SkeletonImage
+            src={getImgUrl(url, size * 2)}
+            alt=""
+            loading="lazy"
+            className="h-full w-full object-cover"
+            fallbackClassName="object-contain! p-1 opacity-50"
+          />
+        )}
+      </div>
+      {open && url && <ImagePopup url={url} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** Full-screen image preview. Closes on backdrop click, × or Escape. */
+export function ImagePopup({ url, onClose }: { url: string; onClose: () => void }) {
+  const src = getSourceImgUrl(url, 1600);
+
+  useEffect(() => {
+    // Capture phase on window + stop: Escape closes only the popup, not the
+    // edit dialog underneath (which listens on window in the bubble phase)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+
+  return createPortal(
+    // React events bubble through portals to the table row: stop them here
+    <div
+      className="fixed inset-0 z-[60] flex flex-col items-center justify-center gap-2 bg-black/80 p-4"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose();
+        }}
+        className="absolute right-3 top-2 px-2 text-3xl leading-none text-white/80 hover:text-white"
+        aria-label="Close"
+      >
+        ×
+      </button>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        className="max-h-[85vh] max-w-full rounded object-contain shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      />
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="max-w-full truncate text-xs text-white/70 underline hover:text-white"
+      >
+        {url}
+      </a>
+    </div>,
+    document.body,
   );
 }
 
