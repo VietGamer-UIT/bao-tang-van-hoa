@@ -5,6 +5,23 @@
   --color-viet-red: #b91c1c;
 }
 
+/* Tailwind v4 resets buttons to cursor: default: clickable controls get the
+   pointer back, disabled ones show not-allowed. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled {
+    cursor: not-allowed;
+  }
+}
+
 body {
   font-family: var(--font-montserrat), "Montserrat", sans-serif;
   font-weight: 500; /* Medium 500 as default */

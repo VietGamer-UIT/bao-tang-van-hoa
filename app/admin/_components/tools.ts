@@ -84,13 +84,39 @@ export function onTranslatorStatus(fn: (text: string) => void) {
   };
 }
 
+type TokenizeInput = {
+  name: string | null;
+  short_description: string | null;
+  description: string | null;
+  main_image_url: string | null;
+  category_ids: number[];
+};
+
+const filled = (s: string | null) => !!(s || "").trim();
+
+/**
+ * Tokenize applies only to complete artifacts: image, name, at least one
+ * category, description and short description. Returns the missing fields.
+ */
+export function tokenizeMissing(a: TokenizeInput): string[] {
+  const missing: string[] = [];
+  if (!filled(a.main_image_url)) missing.push("image");
+  if (!filled(a.name)) missing.push("name");
+  if (a.category_ids.length === 0) missing.push("category");
+  if (!filled(a.description)) missing.push("description");
+  if (!filled(a.short_description)) missing.push("short description");
+  return missing;
+}
+
+export const canTokenize = (a: TokenizeInput) => tokenizeMissing(a).length === 0;
+
 /** Translations of "name. short description" plus the hash they were made from. */
 export async function generateKeywords(
   name: string | null,
   shortDescription: string | null,
 ): Promise<{ keywords_i18n: KeywordMap; keywords_hash: string }> {
+  if (!filled(name) || !filled(shortDescription)) throw new Error("Tokenize needs a name and a short description");
   const text = keywordsSource(name, shortDescription);
-  if (!text) throw new Error("Name and short description are empty");
   if (!lastStatus) {
     lastStatus = "Loading model (first run downloads ~900 MB)…";
     statusListeners.forEach((fn) => fn(lastStatus));

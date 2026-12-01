@@ -24,6 +24,8 @@ import {
   canGeocode,
   generateColors,
   generateGps,
+  canTokenize,
+  tokenizeMissing,
   generateKeywords,
   onTranslatorStatus,
 } from "../_components/tools";
@@ -497,7 +499,8 @@ export default function ArtifactsAdminPage() {
               keywords={d.keywords || {}}
               stale={hasKeywords(d.keywords) && d.keywords_hash !== keywordsHash(d.name, d.short_description)}
               busy={tool === "tokenize"}
-              disabled={!!tool || !(d.name.trim() || d.short_description.trim())}
+              missing={tokenizeMissing(d)}
+              disabled={!!tool || !canTokenize(d)}
               onChange={(keywords) => set({ keywords })}
               onTokenize={() =>
                 runTool("tokenize", async () => {
@@ -639,6 +642,7 @@ function KeywordsSection({
   keywords,
   stale,
   busy,
+  missing,
   disabled,
   onChange,
   onTokenize,
@@ -646,6 +650,8 @@ function KeywordsSection({
   keywords: KeywordMap;
   stale: boolean;
   busy: boolean;
+  /** Fields the artifact still needs before it can be tokenized */
+  missing: string[];
   disabled: boolean;
   onChange: (k: KeywordMap) => void;
   onTokenize: () => void;
@@ -669,7 +675,11 @@ function KeywordsSection({
             label="Tokenize"
             busy={busy}
             disabled={disabled}
-            title="Translate name + short description into en / fr / zh / ja / ko (runs in this browser)"
+            title={
+              missing.length > 0
+                ? `Missing: ${missing.join(", ")}`
+                : "Translate name + short description into en / fr / zh / ja / ko (runs in this browser)"
+            }
             onClick={onTokenize}
           />
         </span>

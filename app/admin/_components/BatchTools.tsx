@@ -11,6 +11,7 @@ import {
   canGeocode,
   generateColors,
   generateGps,
+  canTokenize,
   generateKeywords,
   keywordsStale,
   onTranslatorStatus,
@@ -48,8 +49,8 @@ const TOOLS: Record<
   },
   tokenize: {
     title: "Tokenize",
-    scope: "No keywords, or name / short description changed",
-    needs: (a) => !!(a.name || a.short_description)?.trim() && (!hasKeywords(a.keywords_i18n) || keywordsStale(a)),
+    scope: "Has image, name, category, description + short description; no keywords, or name / short description changed",
+    needs: (a) => canTokenize(a) && (!hasKeywords(a.keywords_i18n) || keywordsStale(a)),
   },
 };
 
