@@ -1,4 +1,4 @@
-// Server-only: download a source image (used by /api/img and the admin tools).
+// Server-only: download a source image (used by the admin tools).
 
 // Attempts in a row that bring no new bytes before giving up. Generous because
 // Paris Musées alternates 503s with partial bodies; the total budget below

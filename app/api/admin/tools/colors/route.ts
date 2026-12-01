@@ -14,8 +14,7 @@ const SIZE = 64;
 /**
  * "Generate colors": 5 dominant HEX colours of an image URL (Drive links and
  * iframes are resolved like on the site). Computes only, saves nothing.
- * Runs on the server so it works for any host, including PENDING artifacts
- * that the public /api/img proxy does not allow yet.
+ * Runs on the server so it works for any host (no browser CORS limits).
  */
 export async function POST(request: NextRequest) {
   const denied = requireAdmin(request);
