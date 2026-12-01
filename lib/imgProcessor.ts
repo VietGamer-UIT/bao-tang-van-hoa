@@ -41,13 +41,26 @@ export function getSourceImgUrl(content: string, width?: number) {
   return url;
 }
 
+/** Google's image CDN resizes for free (`=w<width>`), no need to proxy it. */
+function isGoogleImageHost(url: string) {
+  try {
+    return new URL(url).hostname.endsWith("googleusercontent.com");
+  } catch {
+    return false;
+  }
+}
+
 /**
- * URL to display an artifact image. Remote images go through the /api/img
- * proxy, which retries flaky sources, resizes to `width` and caches on the CDN.
+ * URL to display an artifact image.
+ * - Google Drive / googleusercontent: loaded directly from Google, which
+ *   already resizes to `width` (costs no Vercel Function CPU).
+ * - Other remote hosts: go through the /api/img proxy, which retries flaky
+ *   sources, resizes with sharp and caches on the CDN.
  */
 export function getImgUrl(content: string, width?: number) {
   const proxyWidth = pickProxyWidth(width);
   const source = getSourceImgUrl(content, proxyWidth);
   if (!/^https?:\/\//i.test(source)) return source; // local files / fallback
+  if (isGoogleImageHost(source)) return source;
   return `/api/img?url=${encodeURIComponent(source)}&w=${proxyWidth}`;
 }
