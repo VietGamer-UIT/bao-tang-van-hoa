@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { getLangDict, locales } from "@/lib/lang";
+import { getLangDict } from "@/lib/lang";
 import { getCollectionByIdServer } from "@/lib/serverArtifacts";
 import ArtifactCard from "@/components/ArtifactCard";
 import { getSourceImgUrl } from "@/lib/imgProcessor";
@@ -40,12 +40,8 @@ export async function generateMetadata({
     : undefined;
 
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://btvh.vercel.app";
-  const languageAlternates: Record<string, string> = {
-    "x-default": `${baseUrl}/vi/collection/${cid}`,
-  };
-  locales.forEach((l) => {
-    languageAlternates[l] = `${baseUrl}/${l}/collection/${cid}`;
-  });
+  // Collection content exists only in Vietnamese: /vi is the one canonical page
+  const canonicalUrl = `${baseUrl}/vi/collection/${cid}`;
 
   return {
     title,
@@ -58,13 +54,12 @@ export async function generateMetadata({
       dict.museum_name || "Hàm Anh Các",
     ],
     alternates: {
-      canonical: `${baseUrl}/${locale}/collection/${cid}`,
-      languages: languageAlternates,
+      canonical: canonicalUrl,
     },
     openGraph: {
       title,
       description,
-      url: `${baseUrl}/${locale}/collection/${cid}`,
+      url: canonicalUrl,
       siteName: dict.museum_name,
       images: coverImage
         ? [

@@ -33,7 +33,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const locale of locales) {
       entries.push({
         url: `${baseUrl}/${locale}${route}`,
-        lastModified: new Date(),
         changeFrequency: route === "" ? "daily" : "weekly",
         priority: route === "" ? 1.0 : route === "/collection" ? 0.9 : 0.8,
         alternates: {
@@ -43,61 +42,31 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  // Dynamic collections
+  // Collections and artifacts: their content exists only in Vietnamese, and
+  // every locale version declares /vi as canonical, so only /vi is listed.
   try {
     const collections = await getCollectionSummariesServer();
     for (const col of collections) {
-      const colAlternates: Record<string, string> = {
-        "x-default": `${baseUrl}/vi/collection/${col.id}`,
-      };
-      for (const l of locales) {
-        colAlternates[l] = `${baseUrl}/${l}/collection/${col.id}`;
-      }
-
-      for (const locale of locales) {
-        entries.push({
-          url: `${baseUrl}/${locale}/collection/${col.id}`,
-          lastModified: new Date(),
-          changeFrequency: "weekly",
-          priority: 0.8,
-          alternates: {
-            languages: colAlternates,
-          },
-        });
-      }
+      entries.push({
+        url: `${baseUrl}/vi/collection/${col.id}`,
+        changeFrequency: "weekly",
+        priority: 0.8,
+      });
     }
   } catch (err) {
     console.error("Failed to generate collections sitemap:", err);
   }
 
-  // Dynamic artifacts
   try {
     const artifacts = await fetchArtifactsServer();
     for (const artifact of artifacts) {
-      let lastMod = new Date();
-      if (artifact.created_at) {
-        const d = new Date(artifact.created_at);
-        if (!isNaN(d.getTime())) lastMod = d;
-      }
-
-      const artifactAlternates: Record<string, string> = {
-        "x-default": `${baseUrl}/vi/artifact/${artifact.id}`,
-      };
-      for (const l of locales) {
-        artifactAlternates[l] = `${baseUrl}/${l}/artifact/${artifact.id}`;
-      }
-
-      for (const locale of locales) {
-        entries.push({
-          url: `${baseUrl}/${locale}/artifact/${artifact.id}`,
-          lastModified: lastMod,
-          changeFrequency: "monthly",
-          priority: 0.7,
-          alternates: {
-            languages: artifactAlternates,
-          },
-        });
-      }
+      const d = artifact.created_at ? new Date(artifact.created_at) : null;
+      entries.push({
+        url: `${baseUrl}/vi/artifact/${artifact.id}`,
+        ...(d && !isNaN(d.getTime()) ? { lastModified: d } : {}),
+        changeFrequency: "monthly",
+        priority: 0.7,
+      });
     }
   } catch (err) {
     console.error("Failed to generate artifacts sitemap:", err);

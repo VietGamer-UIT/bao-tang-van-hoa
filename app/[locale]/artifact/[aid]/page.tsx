@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { type Locale, getLangDict, locales } from "@/lib/lang";
+import { type Locale, getLangDict } from "@/lib/lang";
 import Artifact from "@/app/[locale]/artifact/[aid]/Artifact";
 import {
   getArtifactByIdServer,
@@ -42,12 +42,10 @@ export async function generateMetadata({
   const imageUrl = getSourceImgUrl(artifact.main_image, 1200);
 
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://btvh.vercel.app";
-  const languageAlternates: Record<string, string> = {
-    "x-default": `${baseUrl}/vi/artifact/${aid}`,
-  };
-  locales.forEach((l) => {
-    languageAlternates[l] = `${baseUrl}/${l}/artifact/${aid}`;
-  });
+  // Artifact content (name, description) exists only in Vietnamese, so every
+  // locale version points to /vi as the one canonical page. Separate locale
+  // canonicals made Google treat them as duplicates and skip indexing.
+  const canonicalUrl = `${baseUrl}/vi/artifact/${aid}`;
 
   return {
     title,
@@ -66,13 +64,12 @@ export async function generateMetadata({
       "cổ vật Việt Nam",
     ].filter(Boolean) as string[],
     alternates: {
-      canonical: `${baseUrl}/${locale}/artifact/${aid}`,
-      languages: languageAlternates,
+      canonical: canonicalUrl,
     },
     openGraph: {
       title: `${title} | ${dict.museum_name}`,
       description,
-      url: `${baseUrl}/${locale}/artifact/${aid}`,
+      url: canonicalUrl,
       siteName: dict.museum_name,
       images: [
         {

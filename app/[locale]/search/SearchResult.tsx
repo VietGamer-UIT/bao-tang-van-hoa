@@ -28,6 +28,22 @@ const itemVariants: Variants = {
   },
 };
 
+const SKELETON_COUNT = 12;
+
+/** Placeholder card with the same shape as ArtifactCard */
+function SkeletonCard() {
+  return (
+    <div className="border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 overflow-hidden flex flex-col h-full rounded-xs animate-pulse">
+      <div className="aspect-square bg-stone-200 dark:bg-stone-800" />
+      <div className="p-3 flex-1 border-t border-stone-100 dark:border-stone-800 flex flex-col gap-2">
+        <div className="h-3 w-4/5 bg-stone-200 dark:bg-stone-800 rounded-xs" />
+        <div className="h-3 w-3/5 bg-stone-200 dark:bg-stone-800 rounded-xs" />
+        <div className="mt-auto h-2 w-2/5 bg-stone-100 dark:bg-stone-800/60 rounded-xs" />
+      </div>
+    </div>
+  );
+}
+
 export default function SearchResult({
   locale,
   dict,
@@ -91,12 +107,51 @@ export default function SearchResult({
 
   return (
     <div ref={resultsRef} className="flex-1 scroll-mt-20">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 border-b-2 border-stone-200 dark:border-stone-800 pb-4 gap-4">
-        <span className="text-stone-500 font-medium italic text-sm">
-          {dict.found} {total} {dict.artifacts}
+      <div className="relative flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 border-b-2 border-stone-200 dark:border-stone-800 pb-4 gap-4">
+        <span
+          className="text-stone-500 font-medium italic text-sm flex items-center gap-2"
+          role="status"
+          aria-live="polite"
+        >
+          {isPending ? (
+            <>
+              <span
+                className="size-3.5 rounded-full border-2 border-viet-red/30 border-t-viet-red animate-spin"
+                aria-hidden="true"
+              />
+              {dict.searching || "..."}
+            </>
+          ) : (
+            <>
+              {dict.found} {total} {dict.artifacts}
+            </>
+          )}
         </span>
+
+        {/* Indeterminate progress bar on the divider while the server searches */}
+        {isPending && (
+          <div className="absolute left-0 right-0 -bottom-0.5 h-0.5 overflow-hidden">
+            <motion.div
+              className="h-full w-1/3 bg-viet-red"
+              initial={{ x: "-100%" }}
+              animate={{ x: "300%" }}
+              transition={{ duration: 1.1, ease: "easeInOut", repeat: Infinity }}
+            />
+          </div>
+        )}
       </div>
 
+      {/* No cards to dim yet (e.g. leaving an empty result): show skeletons */}
+      {isPending && paginatedArtifacts.length === 0 ? (
+        <div
+          aria-busy="true"
+          className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-4"
+        >
+          {Array.from({ length: SKELETON_COUNT }, (_, i) => (
+            <SkeletonCard key={i} />
+          ))}
+        </div>
+      ) : (
       <AnimatePresence mode="wait">
         <motion.div
           key={`${result.page}-${paginatedArtifacts[0]?.id ?? "empty"}`}
@@ -105,7 +160,7 @@ export default function SearchResult({
           animate="visible"
           exit="exit"
           aria-busy={isPending}
-          className={`grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-4 transition-opacity duration-200 ${isPending ? "opacity-50 pointer-events-none" : ""}`}
+          className={`grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-6 gap-4 transition-[opacity,filter] duration-300 ${isPending ? "opacity-50 blur-[2px] grayscale-[40%] pointer-events-none select-none animate-pulse" : ""}`}
         >
           {paginatedArtifacts.map((item) => (
             <motion.div key={item.id} variants={itemVariants} className="h-full">
@@ -114,6 +169,7 @@ export default function SearchResult({
           ))}
         </motion.div>
       </AnimatePresence>
+      )}
 
       {totalPages > 1 && (
         <div className="mt-12 flex justify-center items-center space-x-1">

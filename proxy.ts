@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
 
   // Nếu user truy cập đúng "/"
   if (pathname === "/") {
-    return NextResponse.redirect(new URL("/vi", request.url));
+    return NextResponse.redirect(new URL("/vi", request.url), 308);
   }
 
   return NextResponse.next();
