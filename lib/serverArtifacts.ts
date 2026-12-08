@@ -535,10 +535,68 @@ export async function getArtifactSummariesByIdsServer(
   return result;
 }
 
+// Random picker: only needs ids of the public artifacts, so it reads a light
+// query (no keywords, no full rows) cached separately from the full list.
+const fetchArtifactIdPage = unstable_cache(
+  async (page: number): Promise<{ ids: string[]; rawCount: number }> => {
+    const from = page * ARTIFACT_PAGE_SIZE;
+    const { data, error } = await getSupabase()
+      .from("artifacts")
+      .select("id, name, main_image_url, artifact_category!inner ( category_id )")
+      .eq("status", "ACTIVE")
+      .not("name", "is", null)
+      .not("main_image_url", "is", null)
+      .order("id", { ascending: false })
+      .range(from, from + ARTIFACT_PAGE_SIZE - 1)
+      .returns<
+        {
+          id: number;
+          name: string | null;
+          main_image_url: string | null;
+          artifact_category: { category_id: number }[] | null;
+        }[]
+      >();
+
+    if (error) throw new Error(`Supabase random ids page ${page}: ${error.message}`);
+    const rows = data || [];
+    return {
+      ids: rows
+        .filter(
+          (r) =>
+            (r.name || "").trim() &&
+            (r.main_image_url || "").trim() &&
+            (r.artifact_category || []).length > 0,
+        )
+        .map((r) => String(r.id)),
+      rawCount: rows.length,
+    };
+  },
+  ["supabase-random-artifact-ids-v1"],
+  { revalidate: DATA_REVALIDATE_SECONDS, tags: [ARTIFACTS_TAG] },
+);
+
+let lastGoodArtifactIds: string[] = [];
+
+const fetchPublicArtifactIds = cache(async (): Promise<string[]> => {
+  try {
+    const ids: string[] = [];
+    for (let page = 0; page < MAX_ARTIFACT_PAGES; page++) {
+      const { ids: pageIds, rawCount } = await fetchArtifactIdPage(page);
+      ids.push(...pageIds);
+      if (rawCount < ARTIFACT_PAGE_SIZE) break;
+    }
+    lastGoodArtifactIds = ids;
+    return ids;
+  } catch (err) {
+    console.error("Error fetching random artifact ids from Supabase:", err);
+    return lastGoodArtifactIds;
+  }
+});
+
 export async function getRandomArtifactIdServer(): Promise<string | undefined> {
-  const artifacts = await fetchArtifactsServer();
-  if (artifacts.length === 0) return undefined;
-  return artifacts[Math.floor(Math.random() * artifacts.length)].id;
+  const ids = await fetchPublicArtifactIds();
+  if (ids.length === 0) return undefined;
+  return ids[Math.floor(Math.random() * ids.length)];
 }
 
 const RELATED_LIMIT = 12;
