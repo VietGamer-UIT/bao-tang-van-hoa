@@ -178,5 +178,14 @@
   "mcp_example_1": "Mở link hiện vật này và kể lại câu chuyện của nó: …",
   "mcp_example_2": "Tìm các hiện vật về rồng thời Lý – Trần và so sánh chúng",
   "mcp_example_3": "Gợi ý 5 hiện vật để viết truyện về thần thánh và ma quỷ",
-  "mcp_note": "Kết nối chỉ đọc: AI của bạn chỉ xem được dữ liệu công khai của Hàm Anh Các, không thay đổi được gì. Hàm Anh Các không gửi câu hỏi của bạn tới bất kỳ AI nào."
+  "mcp_note": "Kết nối chỉ đọc: AI của bạn chỉ xem được dữ liệu công khai của Hàm Anh Các, không thay đổi được gì. Hàm Anh Các không gửi câu hỏi của bạn tới bất kỳ AI nào.",
+  "mcp_tools_title": "Công cụ AI có thể dùng",
+  "mcp_tool_open_url": "Đọc dữ liệu của bất kỳ link nào trên Hàm Anh Các bạn dán vào.",
+  "mcp_tool_search_artifacts": "Tìm hiện vật theo từ khóa, danh mục, màu sắc.",
+  "mcp_tool_get_artifact": "Toàn bộ thông tin một hiện vật, kèm bộ sưu tập và hiện vật tương tự.",
+  "mcp_tool_list_collections": "Danh sách các bộ sưu tập chuyên đề.",
+  "mcp_tool_get_collection": "Mô tả và các hiện vật trong một bộ sưu tập.",
+  "mcp_tool_list_categories": "Danh mục (tôn giáo, thể loại, triều đại, vùng miền) và bảng màu.",
+  "mcp_tool_get_map_artifacts": "Di tích, kiến trúc có tọa độ trên bản đồ.",
+  "mcp_tool_get_site_stats": "Tổng quan số lượng hiện vật, bộ sưu tập, danh mục lớn nhất."
 }

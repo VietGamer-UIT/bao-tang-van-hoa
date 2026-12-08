@@ -178,5 +178,14 @@
   "mcp_example_1": "Ouvre ce lien d'objet et raconte-moi son histoire : …",
   "mcp_example_2": "Trouve des objets représentant des dragons sous les Lý et les Trần et compare-les",
   "mcp_example_3": "Propose 5 objets pour écrire une histoire de dieux et de démons",
-  "mcp_note": "Connexion en lecture seule : votre IA ne voit que les données publiques de Hàm Anh Các et ne peut rien modifier. Hàm Anh Các n'envoie vos questions à aucune IA."
+  "mcp_note": "Connexion en lecture seule : votre IA ne voit que les données publiques de Hàm Anh Các et ne peut rien modifier. Hàm Anh Các n'envoie vos questions à aucune IA.",
+  "mcp_tools_title": "Outils que votre IA peut utiliser",
+  "mcp_tool_open_url": "Lit les données derrière n'importe quel lien de Hàm Anh Các que vous collez.",
+  "mcp_tool_search_artifacts": "Recherche des objets par mot-clé, catégorie et couleur.",
+  "mcp_tool_get_artifact": "La fiche complète d'un objet, avec ses collections et des objets similaires.",
+  "mcp_tool_list_collections": "La liste des collections thématiques.",
+  "mcp_tool_get_collection": "La description d'une collection et ses objets.",
+  "mcp_tool_list_categories": "Les catégories (religion, genre, dynastie, région) et la palette de couleurs.",
+  "mcp_tool_get_map_artifacts": "Sites et architecture avec leurs coordonnées sur la carte.",
+  "mcp_tool_get_site_stats": "Vue d'ensemble : nombre d'objets, de collections, plus grandes catégories."
 }

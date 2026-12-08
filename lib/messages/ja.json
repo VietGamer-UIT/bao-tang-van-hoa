@@ -178,5 +178,14 @@
   "mcp_example_1": "この遺物のリンクを開いて、その物語を教えて：…",
   "mcp_example_2": "李朝・陳朝の龍の遺物を探して比較して",
   "mcp_example_3": "神々と妖怪の物語を書くための遺物を 5 つ提案して",
-  "mcp_note": "読み取り専用の接続です。AI が見られるのは含英閣の公開データだけで、何も変更できません。含英閣があなたの質問を AI に送ることはありません。"
+  "mcp_note": "読み取り専用の接続です。AI が見られるのは含英閣の公開データだけで、何も変更できません。含英閣があなたの質問を AI に送ることはありません。",
+  "mcp_tools_title": "AI が使えるツール",
+  "mcp_tool_open_url": "貼り付けた含英閣のリンク先のデータを読み取ります。",
+  "mcp_tool_search_artifacts": "キーワード・カテゴリ・色で遺物を検索します。",
+  "mcp_tool_get_artifact": "遺物 1 点の全情報（所属コレクションと類似遺物つき）。",
+  "mcp_tool_list_collections": "テーマ別コレクションの一覧。",
+  "mcp_tool_get_collection": "コレクションの説明と収録遺物。",
+  "mcp_tool_list_categories": "カテゴリ（宗教・ジャンル・王朝・地域）とカラーパレット。",
+  "mcp_tool_get_map_artifacts": "地図座標のある史跡・建築。",
+  "mcp_tool_get_site_stats": "概要：遺物数、コレクション数、主なカテゴリ。"
 }

@@ -178,5 +178,14 @@
   "mcp_example_1": "打开这个文物链接，讲讲它的故事：…",
   "mcp_example_2": "找出李朝和陈朝的龙纹文物并加以比较",
   "mcp_example_3": "推荐 5 件适合写神灵与鬼怪故事的文物",
-  "mcp_note": "只读连接：你的 AI 只能查看含英閣的公开数据，无法修改任何内容。含英閣不会把你的问题发送给任何 AI。"
+  "mcp_note": "只读连接：你的 AI 只能查看含英閣的公开数据，无法修改任何内容。含英閣不会把你的问题发送给任何 AI。",
+  "mcp_tools_title": "你的 AI 可以使用的工具",
+  "mcp_tool_open_url": "读取你粘贴的任何含英閣链接背后的数据。",
+  "mcp_tool_search_artifacts": "按关键词、类别和颜色搜索文物。",
+  "mcp_tool_get_artifact": "单件文物的完整信息，附所属收藏和相似文物。",
+  "mcp_tool_list_collections": "专题收藏列表。",
+  "mcp_tool_get_collection": "某个收藏的介绍及其中的文物。",
+  "mcp_tool_list_categories": "类别（宗教、体裁、朝代、地区）和调色板。",
+  "mcp_tool_get_map_artifacts": "带地图坐标的遗址和建筑。",
+  "mcp_tool_get_site_stats": "概览：文物数量、收藏数量、最大的类别。"
 }

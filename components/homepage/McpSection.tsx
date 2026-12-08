@@ -9,6 +9,18 @@ const CLI_COMMAND = `claude mcp add --transport http ham-anh-cac ${MCP_URL}`;
 
 type Dict = Record<string, string | undefined>;
 
+/** Tools of /api/mcp (lib/mcp/tools.ts); descriptions: mcp_tool_<name> in lib/messages. */
+const MCP_TOOLS = [
+  "open_url",
+  "search_artifacts",
+  "get_artifact",
+  "list_collections",
+  "get_collection",
+  "list_categories",
+  "get_map_artifacts",
+  "get_site_stats",
+];
+
 function CopyButton({ text, dict, className = "" }: { text: string; dict: Dict; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -41,6 +53,9 @@ export default function McpSection({ dict }: { dict: Dict }) {
     { title: dict.mcp_dev_title || "Claude Code / Cursor", step: dict.mcp_dev_step, command: CLI_COMMAND },
   ];
   const examples = [dict.mcp_example_1, dict.mcp_example_2, dict.mcp_example_3].filter((x): x is string => Boolean(x));
+  const tools = MCP_TOOLS.map((name) => ({ name, desc: dict[`mcp_tool_${name}`] })).filter(
+    (t): t is { name: string; desc: string } => Boolean(t.desc),
+  );
 
   return (
     <section className="max-w-7xl mx-auto px-4">
@@ -102,6 +117,26 @@ export default function McpSection({ dict }: { dict: Dict }) {
             </li>
           ))}
         </ol>
+
+        {/* What the agent can do */}
+        {tools.length > 0 && (
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500 dark:text-stone-400 mb-2">
+              {dict.mcp_tools_title || "Công cụ AI có thể dùng"}
+            </p>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {tools.map((t) => (
+                <li
+                  key={t.name}
+                  className="border border-stone-200 dark:border-stone-800 rounded-sm px-3 py-2"
+                >
+                  <code className="font-mono text-xs font-bold text-viet-red">{t.name}</code>
+                  <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">{t.desc}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* What to ask once connected */}
         {examples.length > 0 && (

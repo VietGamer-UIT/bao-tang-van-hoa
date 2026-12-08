@@ -178,5 +178,14 @@
   "mcp_example_1": "Open this artifact link and tell me its story: …",
   "mcp_example_2": "Find dragon artifacts from the Lý and Trần dynasties and compare them",
   "mcp_example_3": "Suggest 5 artifacts for a story about gods and demons",
-  "mcp_note": "Read-only connection: your AI can only see the public data of Hàm Anh Các and cannot change anything. Hàm Anh Các does not send your questions to any AI."
+  "mcp_note": "Read-only connection: your AI can only see the public data of Hàm Anh Các and cannot change anything. Hàm Anh Các does not send your questions to any AI.",
+  "mcp_tools_title": "Tools your AI can use",
+  "mcp_tool_open_url": "Reads the data behind any Hàm Anh Các link you paste.",
+  "mcp_tool_search_artifacts": "Searches artifacts by keyword, category and color.",
+  "mcp_tool_get_artifact": "Full record of one artifact, with its collections and similar artifacts.",
+  "mcp_tool_list_collections": "The list of themed collections.",
+  "mcp_tool_get_collection": "A collection's description and its artifacts.",
+  "mcp_tool_list_categories": "Categories (religion, genre, dynasty, region) and the color palette.",
+  "mcp_tool_get_map_artifacts": "Heritage sites and architecture with map coordinates.",
+  "mcp_tool_get_site_stats": "Overview: number of artifacts, collections, largest categories."
 }
