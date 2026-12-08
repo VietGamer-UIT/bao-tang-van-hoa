@@ -1,7 +1,6 @@
 /**
- * Validation of filter arguments that come from outside the search page: the
- * AI search (Gemini function calls, lib/aiSearch.ts) and the MCP server
- * (tools called by the visitor's own agent, lib/mcp). Same rules for both.
+ * Validation of filter arguments that come from outside the search page:
+ * tools of the MCP server (lib/mcp), called by the visitor's own agent.
  */
 
 import { ALL_CATEGORIES, CATEGORY_GROUPS } from "@/lib/consts/categories";

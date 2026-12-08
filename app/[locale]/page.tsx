@@ -11,6 +11,7 @@ import Statistics from "@/components/homepage/Statistics";
 import NewestCollections from "@/components/homepage/NewestCollections";
 import NewestArtifacts from "@/components/homepage/NewestArtifacts";
 import BadgeSection from "@/components/homepage/BadgeSection";
+import McpSection from "@/components/homepage/McpSection";
 import Donate from "@/components/homepage/Donate";
 
 export default async function Page({
@@ -41,6 +42,9 @@ export default async function Page({
 
       {/* Badges Preview */}
       <BadgeSection locale={locale as Locale} dict={dict} />
+
+      {/* Connect your own AI agent (MCP) */}
+      <McpSection dict={dict} />
 
       {/* Newest collections */}
       <NewestCollections

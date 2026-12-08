@@ -109,7 +109,7 @@ export default function SearchBody({
               key={k}
               type="button"
               onClick={() => onRemoveKeyword?.(k)}
-              title={dict.saved_filter_remove}
+              title={dict.filter_remove}
               className="text-[11px] px-2 py-0.5 rounded-sm bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 hover:text-viet-red flex items-center gap-1"
             >
               {k} <span aria-hidden>✕</span>

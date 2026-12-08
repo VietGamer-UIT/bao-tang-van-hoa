@@ -106,7 +106,7 @@ async function dispatch(msg: JsonRpcMessage, ip: string): Promise<unknown> {
       if (!takeRateLimit(ip)) throw new RpcError(-32000, "Rate limited: too many calls from this address, wait a minute.");
       return callTool(params);
     case "resources/list":
-      return { resources: RESOURCES.map(({ read: _read, ...r }) => r) };
+      return { resources: RESOURCES.map(({ uri, name, title, mimeType }) => ({ uri, name, title, mimeType })) };
     case "resources/templates/list":
       return { resourceTemplates: [] };
     case "resources/read": {

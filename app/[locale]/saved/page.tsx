@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getLangDict, Locale } from "@/lib/lang";
 
 import Saved from "@/app/[locale]/saved/Saved";
-import SavedFilters from "@/app/[locale]/saved/SavedFilters";
 
 export default async function Page({
   params,
@@ -33,10 +32,7 @@ export default async function Page({
           </h2>
         </div>
       </div>
-      <div className="space-y-12">
-        <Saved locale={locale as Locale} dict={dict} />
-        <SavedFilters locale={locale as Locale} dict={dict} />
-      </div>
+      <Saved locale={locale as Locale} dict={dict} />
     </div>
   );
 }

@@ -116,20 +116,19 @@ score = Σ over query words ( best match quality × field weight × IDF(word) )
 
 The "similar artifacts" block on the artifact page uses a separate, simpler ranking: shared categories and era, then text similarity (`lib/fuzzySearching.ts`).
 
-### AI search ("Hỏi AI" mode)
+### MCP server (bring your own AI)
 
-`/search` has two modes, picked by the visitor and remembered in `localStorage` (`search_mode`): **Quick search** (the keyword search above) and **Ask AI**.
+The site calls no LLM. Instead, `/api/mcp` is a public, read-only [MCP](https://modelcontextprotocol.io) server: visitors add `https://btvh.vercel.app/api/mcp` as a connector in their own agent (Claude, ChatGPT, Cursor, Claude Code...), and that agent searches and reads the archive with these tools (`lib/mcp/tools.ts`):
 
-In Ask AI mode the visitor describes what they need ("Tôi muốn làm truyện về thời Lý, có hiện vật nào về thánh thần, ma quỷ?"). `POST /api/ai-search` sends the request to Gemma 4 on the Gemini API with native function calling (`lib/aiSearch.ts`):
+- `open_url`: the data behind any link of the site (artifact, collection, collection list, `/search?...` with its filters, map, home). Visitors can simply paste a link into the chat.
+- `search_artifacts` (query, OR `keywords`, AND `categories`, colors, paging), `get_artifact` (full record + collections + similar), `list_collections`, `get_collection`, `list_categories` (ids, counts, preset colors), `get_map_artifacts` (optional bounding box), `get_site_stats`.
+- Resources `hac://guide` and `hac://categories`.
 
-1. The model can only call `search_artifacts(label, keywords, cats, exclude_cats, colors, exclude_colors)` (tool mode `ANY`), once per filter set it proposes (at most 5).
-2. The server validates every call: only known category ids, `#rrggbb` colors, at most 8 short keywords, and a label capped at 60 characters. Any text the model writes is ignored.
-3. Each set runs through the normal filter system (`getFilteredArtifacts`). Empty and duplicate sets are dropped. If every set is empty, the model gets one more turn with the counts (numbers only) to broaden them.
-4. The page shows one card per set: label, filters, count and thumbnails. "View results" applies the set in quick mode (`/search?cats=29&kw=thần&kw=rồng`), and "Save filter" stores it in `localStorage` (`saved_filters`). Saved sets are listed on `/saved`.
+Transport: Streamable HTTP, stateless, plain JSON answers (`lib/mcp/server.ts`, no SDK). Data comes from the same cached public data as the pages. Tool calls are rate limited per IP and per server instance (`MCP_IP_PER_MINUTE`, 60 by default). Every result carries the page `url` so agents can cite it. The home page has a "connect your AI" section, and `/llms.txt` advertises the endpoint.
 
-`kw` is a filter of the quick search too: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match.
+`kw` is a filter of the quick search: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match. The `search_url` returned by `search_artifacts` uses it.
 
-The model never sees artifact data. Answers are cached for 24 h per request, and calls are rate limited per IP and per server instance, to stay inside the free tier of the Gemini API. The free tier of Gemma is often overloaded (Google answers `503 high demand`): the server then tries the fallback models, and the whole list once more after a pause, within 50 s. When the AI is still overloaded, unavailable or over quota, the page says so and offers the quick search instead. The AI mode is never put in the URL, so crawlers and page reloads never call the model.
+Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `http://localhost:3000/api/mcp`) or `claude mcp add --transport http ham-anh-cac http://localhost:3000/api/mcp`.
 
 ## Getting Started
 
@@ -141,7 +140,7 @@ Then create the file `.env` at the root (see the comments in `.env` for where to
 2. `SUPABASE_PUBLISHABLE_KEY`: Publishable key (`sb_publishable_...`). Server-only, never exposed to the browser.
 3. `REVALIDATE_SECRET`: Random string protecting `POST /api/revalidate`.
 4. `NEXT_PUBLIC_SITE_URL`: Public site URL, e.g. `https://btvh.vercel.app`.
-5. `GEMINI_API_KEY`: Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey), for the AI search. Use a project **without billing** to stay on the free tier. Without a key the AI mode shows "not enabled" and quick search keeps working. Optional settings: `GEMMA_MODEL` (`gemma-4-26b-a4b-it` by default, or `gemma-4-31b-it`), `GEMMA_THINKING_LEVEL` (`minimal` by default, `high`, or `off`), `AI_FALLBACK_MODELS` (`gemma-4-31b-it`: models tried in order when the previous one is overloaded, `none` to disable), `AI_TIMEOUT_MS` (25000, one model call), `AI_SEARCH_IP_PER_MINUTE` (5), `AI_SEARCH_IP_PER_DAY` (60), `AI_SEARCH_GLOBAL_PER_MINUTE` (20) and `AI_SEARCH_DEBUG` (any value: log the proposed filter sets in production; they are always logged in development).
+5. `MCP_IP_PER_MINUTE` (optional): tool calls allowed per IP per minute on `/api/mcp` (60).
 
 Then, run the development server:
 
