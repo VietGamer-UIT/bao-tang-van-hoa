@@ -26,16 +26,20 @@
 
 import type { ArtifactSummary } from "@/contexts/artifact";
 import type { Locale } from "@/lib/lang";
-import { ALL_CATEGORIES, CATEGORY_GROUPS } from "@/lib/consts/categories";
-import { PRESET_COLORS } from "@/lib/consts/colors";
+import { ALL_CATEGORIES } from "@/lib/consts/categories";
 import { getFilteredArtifacts } from "@/app/[locale]/search/getFilteredArtifacts";
 import { fetchArtifactsServer, toArtifactSummary } from "@/lib/serverArtifacts";
+import { type FilterSet, MAX_KEYWORDS, filterSetKey } from "@/lib/searchFilters";
 import {
-  type FilterSet,
-  MAX_KEYWORDS,
-  MAX_KEYWORD_LENGTH,
-  filterSetKey,
-} from "@/lib/searchFilters";
+  UNSAFE_CHARS,
+  categoryList,
+  cleanCats,
+  cleanColors,
+  cleanKeywords,
+  cleanText,
+  colorList,
+} from "@/lib/filterValidation";
+import { DAY, MINUTE, createRateLimiter } from "@/lib/rateLimit";
 
 // ------------------------------------------------------------------ config
 const DEFAULT_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
@@ -132,21 +136,6 @@ const LANGUAGE_NAMES: Record<Locale, string> = {
   ko: "Korean",
 };
 
-const CATEGORY_IDS = new Set(ALL_CATEGORIES.map((c) => c.id));
-const PRESET_HEX = new Map(PRESET_COLORS.map((c) => [c.hex.toLowerCase(), c.hex]));
-
-function categoryList(): string {
-  return CATEGORY_GROUPS.map(
-    (g) =>
-      `${g.title.en}: ` +
-      g.options.map((o) => `${o.id}=${o.name.vi}`).join("; "),
-  ).join("\n");
-}
-
-function colorList(): string {
-  return PRESET_COLORS.map((c) => `${c.hex}=${c.name.vi} (${c.name.en})`).join("; ");
-}
-
 function systemPrompt(locale: Locale): string {
   return `You turn a visitor's request into search filters for "Hàm Anh Các", an online archive of Vietnamese cultural artifacts (objects, statues, ceramics, architecture, paintings, documents, costumes...). Artifact names and descriptions are written in Vietnamese.
 
@@ -209,49 +198,8 @@ const FUNCTION_DECLARATION = {
 };
 
 // ------------------------------------------------------------ validation
-// Control characters, bidi overrides and angle brackets never belong in a
-// label or a keyword (the UI renders them as text anyway).
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩<>]/g;
-
-function cleanText(v: unknown, max: number): string {
-  if (typeof v !== "string") return "";
-  return v.normalize("NFC").replace(UNSAFE_CHARS, "").replace(/\s+/g, " ").trim().slice(0, max).trim();
-}
-
-function asArray(v: unknown): unknown[] {
-  return Array.isArray(v) ? v : [];
-}
-
-function cleanCats(v: unknown): number[] {
-  const out: number[] = [];
-  for (const x of asArray(v)) {
-    const id = typeof x === "number" ? x : typeof x === "string" ? Number(x) : NaN;
-    if (Number.isInteger(id) && CATEGORY_IDS.has(id) && !out.includes(id)) out.push(id);
-  }
-  return out.slice(0, 4);
-}
-
-function cleanColors(v: unknown): string[] {
-  const out: string[] = [];
-  for (const x of asArray(v)) {
-    if (typeof x !== "string" || !/^#[0-9a-f]{6}$/i.test(x.trim())) continue;
-    const hex = PRESET_HEX.get(x.trim().toLowerCase()) || x.trim().toUpperCase();
-    if (!out.includes(hex)) out.push(hex);
-  }
-  return out.slice(0, 3);
-}
-
-function cleanKeywords(v: unknown): string[] {
-  const out: string[] = [];
-  for (const x of asArray(v)) {
-    const k = cleanText(x, MAX_KEYWORD_LENGTH);
-    // A keyword is a word or a short phrase, not a sentence
-    if (!k || k.split(" ").length > 4) continue;
-    if (!out.some((o) => o.toLowerCase() === k.toLowerCase())) out.push(k);
-    if (out.length >= MAX_KEYWORDS) break;
-  }
-  return out;
-}
+// cleanText / cleanCats / cleanColors / cleanKeywords: lib/filterValidation.ts
+// (shared with the MCP server)
 
 type ProposedSet = { label: string; filters: FilterSet };
 
@@ -442,25 +390,21 @@ function cacheSet(key: string, sets: ProposedSet[], refined: boolean) {
   cache.set(key, { at: Date.now(), sets, refined });
 }
 
-const hits = new Map<string, number[]>();
-let globalHits: number[] = [];
-const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
+let limiter: ((ip: string) => boolean) | null = null;
 
 /** Counts one model request for this IP; throws when over a limit. */
 function takeRateLimit(ip: string) {
-  const { perIpPerMinute, perIpPerDay, globalPerMinute } = config();
-  const now = Date.now();
-  const mine = (hits.get(ip) || []).filter((t) => now - t < DAY);
-  globalHits = globalHits.filter((t) => now - t < MINUTE);
-  const lastMinute = mine.filter((t) => now - t < MINUTE).length;
-  if (lastMinute >= perIpPerMinute || mine.length >= perIpPerDay || globalHits.length >= globalPerMinute) {
-    throw new AiSearchError("rate_limited");
+  if (!limiter) {
+    const { perIpPerMinute, perIpPerDay, globalPerMinute } = config();
+    limiter = createRateLimiter(
+      [
+        { windowMs: MINUTE, max: perIpPerMinute },
+        { windowMs: DAY, max: perIpPerDay },
+      ],
+      [{ windowMs: MINUTE, max: globalPerMinute }],
+    );
   }
-  mine.push(now);
-  globalHits.push(now);
-  hits.set(ip, mine);
-  if (hits.size > 5000) hits.delete(hits.keys().next().value!);
+  if (!limiter(ip)) throw new AiSearchError("rate_limited");
 }
 
 // ------------------------------------------------------------------- main
