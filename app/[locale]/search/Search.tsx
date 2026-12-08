@@ -10,9 +10,16 @@ import { Locale } from "@/lib/lang";
 import SearchPanelHeader from "@/app/[locale]/search/SearchHeader";
 import SearchBody from "@/app/[locale]/search/SearchBody";
 import SearchResult from "@/app/[locale]/search/SearchResult";
+import AiSearchPanel from "@/app/[locale]/search/AiSearchPanel";
+import AiSearchResults, { type AiState } from "@/app/[locale]/search/AiSearchResults";
+import { type FilterSet, filterSetToParams } from "@/lib/searchFilters";
+
+export type SearchMode = "quick" | "ai";
+const MODE_KEY = "search_mode";
 
 type AppliedFilters = {
   q: string;
+  keywords: string[];
   cats: number[];
   excludeCats: number[];
   colors: string[];
@@ -23,6 +30,7 @@ export default function Search({
   locale,
   dict,
   initQuery,
+  initKeywords = [],
   initCats,
   initExcludeCats = [],
   initColors = [],
@@ -34,6 +42,7 @@ export default function Search({
   locale: Locale;
   dict: any;
   initQuery: string;
+  initKeywords?: string[];
   initCats: number[];
   initExcludeCats?: number[];
   initColors?: string[];
@@ -61,11 +70,14 @@ export default function Search({
   const [query, setQuery] = useState<string>(initQuery);
   const [applied, setApplied] = useState<AppliedFilters>(() => ({
     q: initQuery,
+    keywords: initKeywords,
     cats: initCats,
     excludeCats: initExcludeCats,
     colors: parsedInitColors,
     excludeColors: initExcludeColors,
   }));
+  // OR keywords from an AI filter set (?kw=); shown as removable chips
+  const [keywords, setKeywords] = useState<string[]>(initKeywords);
   const [cats, setCats] = useState<number[]>(initCats);
   const [excludeCats, setExcludeCats] = useState<number[]>(initExcludeCats);
   const [colors, setColors] = useState<string[]>(parsedInitColors);
@@ -79,33 +91,98 @@ export default function Search({
   // Hide / Show search panel
   const [showFilters, setShowFilters] = useState(true);
 
+  // Search mode: "quick" (keywords + filters) or "ai" (Gemma suggests filter
+  // sets). Remembered in localStorage; the AI mode is never put in the URL,
+  // so crawlers and reloads never call the model.
+  const [mode, setModeState] = useState<SearchMode>("quick");
+  const [aiQuery, setAiQuery] = useState("");
+  const [ai, setAi] = useState<AiState>({ status: "idle" });
+
+  useEffect(() => {
+    // Opening a filter set link (?kw=...) always shows its results
+    if (initKeywords.length > 0) return;
+    if (localStorage.getItem(MODE_KEY) === "ai") setModeState("ai");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function setMode(next: SearchMode) {
+    setModeState(next);
+    try {
+      localStorage.setItem(MODE_KEY, next);
+    } catch {}
+  }
+
   // Helper để đồng bộ URL tìm kiếm
   const syncUrl = useCallback(
-    (
-      q: string,
-      c: number[],
-      exc: number[],
-      cols: string[],
-      excCols: string[],
-      p: number = 1,
-    ) => {
-      const search = new URLSearchParams();
-      if (q.trim()) search.set("query", q.trim());
-      c.filter(Boolean).forEach((cat) => search.append("cats", String(cat)));
-      exc.filter(Boolean).forEach((cat) => search.append("excludeCats", String(cat)));
-      cols.filter(Boolean).forEach((col) => search.append("colors", col));
-      excCols.filter(Boolean).forEach((col) => search.append("excludeColors", col));
-      if (p > 1) {
-        search.set("page", p.toString());
-      }
-
-      const urlStr = search.toString() ? `?${search.toString()}` : `/${locale}/search`;
+    (f: AppliedFilters, p: number = 1) => {
+      const params = filterSetToParams(
+        {
+          query: f.q,
+          keywords: f.keywords,
+          cats: f.cats,
+          excludeCats: f.excludeCats,
+          colors: f.colors,
+          excludeColors: f.excludeColors,
+        },
+        p,
+      );
+      const urlStr = params ? `?${params}` : `/${locale}/search`;
       startTransition(() => {
         router.replace(urlStr, { scroll: false });
       });
     },
     [locale, router],
   );
+
+  /** Applies a whole filter set (AI suggestion) and shows its results. */
+  function applyFilterSet(f: FilterSet) {
+    const next: AppliedFilters = {
+      q: f.query,
+      keywords: f.keywords,
+      cats: f.cats,
+      excludeCats: f.excludeCats,
+      colors: f.colors,
+      excludeColors: f.excludeColors,
+    };
+    setQuery(f.query);
+    setKeywords(f.keywords);
+    setCats(f.cats);
+    setExcludeCats(f.excludeCats);
+    setColors(f.colors);
+    setExcludeColors(f.excludeColors);
+    setApplied(next);
+    setCurrentPage(1);
+    setMode("quick");
+    syncUrl(next, 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleAiSubmit() {
+    const q = aiQuery.trim();
+    if (!q || ai.status === "loading") return;
+    setAi({ status: "loading", prompt: q });
+    try {
+      const res = await fetch("/api/ai-search", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ q, locale }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.error) {
+        setAi({ status: "error", prompt: q, error: json.error || "ai_unavailable" });
+        return;
+      }
+      setAi({ status: "done", prompt: q, result: json });
+    } catch {
+      setAi({ status: "error", prompt: q, error: "ai_unavailable" });
+    }
+  }
+
+  /** AI failed or the visitor prefers it: same text in the quick search. */
+  function handleTryQuick() {
+    const q = (ai.prompt || aiQuery).trim();
+    applyFilterSet({ query: q, keywords: [], cats: [], excludeCats: [], colors: [], excludeColors: [] });
+  }
 
   // Toggle category mode: none -> include -> exclude -> none -> include
   function handleToggleCategory(id: number) {
@@ -173,14 +250,15 @@ export default function Search({
   // Reset filters (áp dụng ngay để trả về trạng thái ban đầu)
   function handleResetFilters() {
     setQuery("");
+    setKeywords([]);
     setCats([]);
     setExcludeCats([]);
     setColors([]);
     setExcludeColors([]);
-    const empty: AppliedFilters = { q: "", cats: [], excludeCats: [], colors: [], excludeColors: [] };
+    const empty: AppliedFilters = { q: "", keywords: [], cats: [], excludeCats: [], colors: [], excludeColors: [] };
     setApplied(empty);
     setCurrentPage(1);
-    syncUrl("", [], [], [], [], 1);
+    syncUrl(empty, 1);
   }
 
   // Tìm kiếm CHỈ chạy khi nhấn Enter trong ô tìm kiếm hoặc bấm nút tìm kiếm
@@ -188,23 +266,17 @@ export default function Search({
   function handleSearchSubmit() {
     const q = query.trim();
     setQuery(q);
-    setApplied({ q, cats, excludeCats, colors, excludeColors });
+    const next: AppliedFilters = { q, keywords, cats, excludeCats, colors, excludeColors };
+    setApplied(next);
     setCurrentPage(1);
-    syncUrl(q, cats, excludeCats, colors, excludeColors, 1);
+    syncUrl(next, 1);
   }
 
   // Phân trang dùng bộ lọc ĐÃ ÁP DỤNG, không dùng các lựa chọn chưa bấm tìm kiếm
   const handlePageChange = useCallback(
     (newPage: number) => {
       setCurrentPage(newPage);
-      syncUrl(
-        applied.q,
-        applied.cats,
-        applied.excludeCats,
-        applied.colors,
-        applied.excludeColors,
-        newPage,
-      );
+      syncUrl(applied, newPage);
     },
     [applied, syncUrl],
   );
@@ -221,10 +293,57 @@ export default function Search({
           onResetFilters={handleResetFilters}
         />
 
+        {/* Search mode */}
+        <div
+          role="tablist"
+          aria-label={dict.search_mode_label}
+          className="mt-4 grid grid-cols-2 border-2 border-stone-200 dark:border-stone-700 rounded-sm text-[10px] md:text-xs font-bold uppercase tracking-widest"
+        >
+          {(["quick", "ai"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => setMode(m)}
+              title={m === "quick" ? dict.search_mode_quick_desc : dict.search_mode_ai_desc}
+              className={`btn py-2 px-3 transition-colors cursor-pointer ${
+                mode === m
+                  ? "bg-stone-900 dark:bg-stone-700 text-white"
+                  : "text-stone-500 dark:text-stone-400 hover:text-viet-red"
+              }`}
+            >
+              {m === "quick" ? dict.search_mode_quick : `✦ ${dict.search_mode_ai}`}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[10px] text-stone-400 dark:text-stone-500 italic">
+          {mode === "quick" ? dict.search_mode_quick_desc : dict.search_mode_ai_desc}
+        </p>
+
         {/* Animated Filter Body */}
         <AnimatePresence initial={false}>
-          {showFilters && (
+          {mode === "ai" && (
             <motion.div
+              key="ai-panel"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+              className="overflow-hidden"
+            >
+              <AiSearchPanel
+                dict={dict}
+                value={aiQuery}
+                setValue={setAiQuery}
+                loading={ai.status === "loading"}
+                onSubmit={handleAiSubmit}
+              />
+            </motion.div>
+          )}
+          {mode === "quick" && showFilters && (
+            <motion.div
+              key="quick-panel"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
@@ -236,6 +355,8 @@ export default function Search({
                 dict={dict}
                 query={query}
                 setQuery={setQuery}
+                keywords={keywords}
+                onRemoveKeyword={(k) => setKeywords((prev) => prev.filter((x) => x !== k))}
                 cats={cats}
                 excludeCats={excludeCats}
                 onToggleCategory={handleToggleCategory}
@@ -249,14 +370,24 @@ export default function Search({
           )}
         </AnimatePresence>
       </div>
-      <SearchResult
-        locale={locale}
-        dict={dict}
-        result={result}
-        isPending={isPending}
-        currentPage={currentPage}
-        onPageChange={handlePageChange}
-      />
+      {mode === "ai" ? (
+        <AiSearchResults
+          locale={locale}
+          dict={dict}
+          state={ai}
+          onApply={applyFilterSet}
+          onTryQuick={handleTryQuick}
+        />
+      ) : (
+        <SearchResult
+          locale={locale}
+          dict={dict}
+          result={result}
+          isPending={isPending}
+          currentPage={currentPage}
+          onPageChange={handlePageChange}
+        />
+      )}
     </div>
   );
 }

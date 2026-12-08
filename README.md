@@ -116,6 +116,21 @@ score = Σ over query words ( best match quality × field weight × IDF(word) )
 
 The "similar artifacts" block on the artifact page uses a separate, simpler ranking: shared categories and era, then text similarity (`lib/fuzzySearching.ts`).
 
+### AI search ("Hỏi AI" mode)
+
+`/search` has two modes, picked by the visitor and remembered in `localStorage` (`search_mode`): **Quick search** (the keyword search above) and **Ask AI**.
+
+In Ask AI mode the visitor describes what they need ("Tôi muốn làm truyện về thời Lý, có hiện vật nào về thánh thần, ma quỷ?"). `POST /api/ai-search` sends the request to Gemma 4 on the Gemini API with native function calling (`lib/aiSearch.ts`):
+
+1. The model can only call `search_artifacts(label, keywords, cats, exclude_cats, colors, exclude_colors)` (tool mode `ANY`), once per filter set it proposes (at most 5).
+2. The server validates every call: only known category ids, `#rrggbb` colors, at most 8 short keywords, and a label capped at 60 characters. Any text the model writes is ignored.
+3. Each set runs through the normal filter system (`getFilteredArtifacts`). Empty and duplicate sets are dropped. If every set is empty, the model gets one more turn with the counts (numbers only) to broaden them.
+4. The page shows one card per set: label, filters, count and thumbnails. "View results" applies the set in quick mode (`/search?cats=29&kw=thần&kw=rồng`), and "Save filter" stores it in `localStorage` (`saved_filters`). Saved sets are listed on `/saved`.
+
+`kw` is a filter of the quick search too: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match.
+
+The model never sees artifact data. Answers are cached for 24 h per request, and calls are rate limited per IP and per server instance, to stay inside the free tier of the Gemini API. The free tier of Gemma is often overloaded (Google answers `503 high demand`): the server then tries the fallback models, and the whole list once more after a pause, within 50 s. When the AI is still overloaded, unavailable or over quota, the page says so and offers the quick search instead. The AI mode is never put in the URL, so crawlers and page reloads never call the model.
+
 ## Getting Started
 
 First, load the data into Supabase: run `data/insert.sql` in the Supabase SQL editor, or with `supabase db query --remote -f data/insert.sql`. Regenerate it with `python data/convert_to_sql.py` after changing the CSVs in `data/`. The script also creates the indexes and the read-only RLS policies, and removes any older catch-all `using (true)` read policies.
@@ -126,6 +141,7 @@ Then create the file `.env` at the root (see the comments in `.env` for where to
 2. `SUPABASE_PUBLISHABLE_KEY`: Publishable key (`sb_publishable_...`). Server-only, never exposed to the browser.
 3. `REVALIDATE_SECRET`: Random string protecting `POST /api/revalidate`.
 4. `NEXT_PUBLIC_SITE_URL`: Public site URL, e.g. `https://btvh.vercel.app`.
+5. `GEMINI_API_KEY`: Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey), for the AI search. Use a project **without billing** to stay on the free tier. Without a key the AI mode shows "not enabled" and quick search keeps working. Optional settings: `GEMMA_MODEL` (`gemma-4-26b-a4b-it` by default, or `gemma-4-31b-it`), `GEMMA_THINKING_LEVEL` (`minimal` by default, `high`, or `off`), `AI_FALLBACK_MODELS` (`gemma-4-31b-it`: models tried in order when the previous one is overloaded, `none` to disable), `AI_TIMEOUT_MS` (25000, one model call), `AI_SEARCH_IP_PER_MINUTE` (5), `AI_SEARCH_IP_PER_DAY` (60), `AI_SEARCH_GLOBAL_PER_MINUTE` (20) and `AI_SEARCH_DEBUG` (any value: log the proposed filter sets in production; they are always logged in development).
 
 Then, run the development server:
 
