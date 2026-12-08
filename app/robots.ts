@@ -10,6 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: [
           "/",
           "/api/artifacts",
+          "/api/mcp",
           "/llms.txt",
           "/llms-full.txt",
         ],
@@ -43,6 +44,7 @@ export default function robots(): MetadataRoute.Robots {
           "/llms.txt",
           "/llms-full.txt",
           "/api/artifacts",
+          "/api/mcp",
         ],
         disallow: ["/*/saved", "/admin", "/api/admin"],
       },

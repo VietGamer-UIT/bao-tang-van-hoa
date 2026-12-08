@@ -2,6 +2,7 @@ import { getLangDict, Locale } from "@/lib/lang";
 import Search from "@/app/[locale]/search/Search";
 import { searchArtifactsServer } from "@/lib/serverArtifacts";
 import { parseCategoryParams } from "@/lib/consts/categories";
+import { parseKeywordParams } from "@/lib/searchFilters";
 
 export default async function Page({
   params,
@@ -10,6 +11,7 @@ export default async function Page({
   params: Promise<{ locale: string }>;
   searchParams: Promise<{
     query?: string;
+    kw?: string | string[];
     cats?: string | string[];
     excludeCats?: string | string[];
     color?: string | string[];
@@ -30,6 +32,8 @@ export default async function Page({
   const page = !isNaN(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
   const query = sp.query ?? "";
+  // OR keywords of an AI search filter set (?kw=thần&kw=rồng)
+  const keywords = parseKeywordParams(sp.kw);
   const rawCats = Array.isArray(sp.cats) ? sp.cats : sp.cats ? [sp.cats] : [];
   const rawExcludeCats = Array.isArray(sp.excludeCats)
     ? sp.excludeCats
@@ -80,7 +84,7 @@ export default async function Page({
   // Filter + rank + page on the server: the browser only receives one page.
   // The full list comes from the Supabase Data Cache, not a per-request query.
   const result = await searchArtifactsServer(
-    { query, cats, excludeCats, colors, excludeColors },
+    { query, cats, excludeCats, colors, excludeColors, keywords },
     page,
     locale as Locale,
   );
@@ -91,6 +95,7 @@ export default async function Page({
         locale={locale as Locale}
         dict={dict}
         initQuery={query}
+        initKeywords={keywords}
         initCats={cats}
         initExcludeCats={excludeCats}
         initColors={colors}

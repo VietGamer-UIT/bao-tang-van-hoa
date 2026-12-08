@@ -116,6 +116,20 @@ score = Σ over query words ( best match quality × field weight × IDF(word) )
 
 The "similar artifacts" block on the artifact page uses a separate, simpler ranking: shared categories and era, then text similarity (`lib/fuzzySearching.ts`).
 
+### MCP server (bring your own AI)
+
+The site calls no LLM. Instead, `/api/mcp` is a public, read-only [MCP](https://modelcontextprotocol.io) server: visitors add `https://btvh.vercel.app/api/mcp` as a connector in their own agent (Claude, ChatGPT, Cursor, Claude Code...), and that agent searches and reads the archive with these tools (`lib/mcp/tools.ts`):
+
+- `open_url`: the data behind any link of the site (artifact, collection, collection list, `/search?...` with its filters, map, home). Visitors can simply paste a link into the chat.
+- `search_artifacts` (query, OR `keywords`, AND `categories`, colors, paging), `get_artifact` (full record + collections + similar), `list_collections`, `get_collection`, `list_categories` (ids, counts, preset colors), `get_map_artifacts` (optional bounding box), `get_site_stats`.
+- Resources `hac://guide` and `hac://categories`.
+
+Transport: Streamable HTTP, stateless, plain JSON answers (`lib/mcp/server.ts`, no SDK). Data comes from the same cached public data as the pages. Tool calls are rate limited per IP and per server instance (`MCP_IP_PER_MINUTE`, 60 by default). Every result carries the page `url` so agents can cite it. The home page has a "connect your AI" section, and `/llms.txt` advertises the endpoint.
+
+`kw` is a filter of the quick search: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match. The `search_url` returned by `search_artifacts` uses it.
+
+Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `http://localhost:3000/api/mcp`) or `claude mcp add --transport http ham-anh-cac http://localhost:3000/api/mcp`.
+
 ## Getting Started
 
 First, load the data into Supabase: run `data/insert.sql` in the Supabase SQL editor, or with `supabase db query --remote -f data/insert.sql`. Regenerate it with `python data/convert_to_sql.py` after changing the CSVs in `data/`. The script also creates the indexes and the read-only RLS policies, and removes any older catch-all `using (true)` read policies.
@@ -126,6 +140,7 @@ Then create the file `.env` at the root (see the comments in `.env` for where to
 2. `SUPABASE_PUBLISHABLE_KEY`: Publishable key (`sb_publishable_...`). Server-only, never exposed to the browser.
 3. `REVALIDATE_SECRET`: Random string protecting `POST /api/revalidate`.
 4. `NEXT_PUBLIC_SITE_URL`: Public site URL, e.g. `https://btvh.vercel.app`.
+5. `MCP_IP_PER_MINUTE` (optional): tool calls allowed per IP per minute on `/api/mcp` (60).
 
 Then, run the development server:
 

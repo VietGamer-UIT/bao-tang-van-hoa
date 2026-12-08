@@ -465,6 +465,8 @@ export type SearchFilters = {
   excludeCats: number[];
   colors: string[];
   excludeColors: string[];
+  /** OR keywords (?kw=), see getFilteredArtifacts */
+  keywords?: string[];
 };
 
 /**
@@ -487,6 +489,7 @@ export async function searchArtifactsServer(
     filters.colors,
     filters.excludeCats,
     filters.excludeColors,
+    filters.keywords,
   );
   const total = filtered.length;
   const totalPages = Math.ceil(total / pageSize);

@@ -47,6 +47,8 @@ export function getFilteredArtifacts(
   colors?: string[] | string,
   excludeCats: number[] = [],
   excludeColors: string[] = [],
+  /** Match ANY of these (OR); used by the AI search filter sets (?kw=...) */
+  keywords: string[] = [],
 ) {
   if (!artifacts || !Array.isArray(artifacts)) return [];
 
@@ -146,8 +148,26 @@ export function getFilteredArtifacts(
     );
   }
 
+  // 5b. Từ khóa mở rộng (Logic OR: chỉ cần khớp MỘT từ khóa). Mỗi từ khóa
+  // được tìm riêng như một query; điểm của hiện vật = điểm cao nhất.
+  const validKeywords = [...new Set(keywords.map((k) => k.trim()).filter(Boolean))];
+  if (validKeywords.length > 0) {
+    const best = new Map<string, number>();
+    for (const kw of validKeywords) {
+      for (const { artifact, score } of searchArtifacts(kw, artifacts, locale)) {
+        if (score > (best.get(artifact.id) ?? 0)) best.set(artifact.id, score);
+      }
+    }
+    results = results.flatMap((a) => {
+      const kwScore = best.get(a.id);
+      if (kwScore === undefined) return [];
+      return [{ ...a, searchScore: (a.searchScore ?? 0) + kwScore }];
+    });
+  }
+  const ranked = Boolean(cleanedQuery) || validKeywords.length > 0;
+
   // 6. Sắp xếp kết quả tối ưu
-  if (cleanedQuery && validIncludeColors.length > 0) {
+  if (ranked && validIncludeColors.length > 0) {
     results.sort((a, b) => {
       const scoreDiff = (b.searchScore ?? 0) - (a.searchScore ?? 0);
       if (Math.abs(scoreDiff) > 0.1) return scoreDiff;
@@ -155,7 +175,7 @@ export function getFilteredArtifacts(
     });
   } else if (validIncludeColors.length > 0) {
     results.sort((a, b) => (a.colorDistance ?? 9999) - (b.colorDistance ?? 9999));
-  } else if (cleanedQuery) {
+  } else if (ranked) {
     results.sort((a, b) => (b.searchScore ?? 0) - (a.searchScore ?? 0));
   }
 
