@@ -135,7 +135,7 @@ Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, tran
 Page-by-page store of the old books behind the archive (`supabase/migrations/20261210000000_books.sql`): the **text** of each page for searching, and the **url** of its image for checking. No image is stored. The site and the MCP server do not read these tables yet.
 
 - `books`: name, translated name, author, publish date, url. `book_pages`: text, image url, printed page number, `source` (`ocr`, `llm`, `human`) and `status` (`ok`, `review` = read the image before quoting, `no_text` = blank page or drawing).
-- `search_book_pages(q, in_book, max_rows)` ignores accents, treats the colonial _Phu'o'ng_ as _Phương_, and searches Chinese characters as phrases. Characters are stored as printed: variants (彊 / 強) are not merged.
+- `search_book_pages(queries, in_book, max_rows)` ranks pages like a web search engine: any word may match and rare words count more. Give it several wordings in the languages of the books (`['rites funéraires', 'tang lễ', '喪禮']`): it does not translate. It ignores accents, treats the colonial _Phu'o'ng_ as _Phương_, and searches Chinese characters as phrases. Characters are stored as printed: variants (彊 / 強) are not merged.
 - `scripts/import-book.mjs` imports a book of archive.org from its existing OCR and checks every page (share of common words, accents and stray symbols). Without `--save` it only prints the report.
 
 ```bash
