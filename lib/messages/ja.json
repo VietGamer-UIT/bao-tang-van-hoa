@@ -187,5 +187,7 @@
   "mcp_tool_get_collection": "コレクションの説明と収録遺物。",
   "mcp_tool_list_categories": "カテゴリ（宗教・ジャンル・王朝・地域）とカラーパレット。",
   "mcp_tool_get_map_artifacts": "地図座標のある史跡・建築。",
-  "mcp_tool_get_site_stats": "概要：遺物数、コレクション数、主なカテゴリ。"
+  "mcp_tool_get_site_stats": "概要：遺物数、コレクション数、主なカテゴリ。",
+  "mcp_tool_list_references": "さらに詳しく知るための書籍、デジタル資料、博物館、研究コミュニティ。",
+  "mcp_tool_build_concept_brief": "ゲームや動画の制作に使える出典付き素材：文化財、事実、参考資料、利用ルール。"
 }

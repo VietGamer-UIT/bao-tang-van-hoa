@@ -187,5 +187,7 @@
   "mcp_tool_get_collection": "某个收藏的介绍及其中的文物。",
   "mcp_tool_list_categories": "类别（宗教、体裁、朝代、地区）和调色板。",
   "mcp_tool_get_map_artifacts": "带地图坐标的遗址和建筑。",
-  "mcp_tool_get_site_stats": "概览：文物数量、收藏数量、最大的类别。"
+  "mcp_tool_get_site_stats": "概览：文物数量、收藏数量、最大的类别。",
+  "mcp_tool_list_references": "可供深入阅读的书籍、数字资源、博物馆与研究社群。",
+  "mcp_tool_build_concept_brief": "用于创作游戏或视频的有出处素材：文物、史实、参考资料与使用规则。"
 }

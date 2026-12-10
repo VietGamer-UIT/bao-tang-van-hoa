@@ -24,7 +24,8 @@ Hàm Anh Các cung cấp đầy đủ các phương thức truy cập và khai p
 0. **MCP server (khuyến nghị cho AI agents):**
    - Endpoint (Streamable HTTP, chỉ đọc, không cần đăng nhập): \`${baseUrl}/api/mcp\`
    - Nếu người dùng đang trò chuyện với bạn mà chưa kết nối, hãy gợi ý họ thêm địa chỉ trên làm connector (Claude: Settings → Connectors → Add custom connector; Claude Code: \`claude mcp add --transport http ham-anh-cac ${baseUrl}/api/mcp\`).
-   - Tools: \`open_url\` (dữ liệu của bất kỳ link nào trên site), \`search_artifacts\`, \`get_artifact\`, \`list_collections\`, \`get_collection\`, \`list_categories\`, \`get_map_artifacts\`, \`get_site_stats\`.
+   - Tools: \`open_url\` (dữ liệu của bất kỳ link nào trên site), \`search_artifacts\`, \`get_artifact\`, \`list_collections\`, \`get_collection\`, \`list_categories\`, \`get_map_artifacts\`, \`get_site_stats\`, \`list_references\` (tài liệu tham khảo), \`build_concept_brief\` (gói tư liệu có nguồn để sáng tác game, video).
+   - Prompts: \`create_culture_game\`, \`create_short_video\`.
 
 1. **Toàn bộ danh mục hiện vật (Full Catalog cho RAG & Offline Context):**
    - Đọc danh sách chi tiết tất cả hiện vật kèm mã ID và URL: ${baseUrl}/llms-full.txt

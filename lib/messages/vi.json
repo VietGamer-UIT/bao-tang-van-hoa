@@ -187,5 +187,7 @@
   "mcp_tool_get_collection": "Mô tả và các hiện vật trong một bộ sưu tập.",
   "mcp_tool_list_categories": "Danh mục (tôn giáo, thể loại, triều đại, vùng miền) và bảng màu.",
   "mcp_tool_get_map_artifacts": "Di tích, kiến trúc có tọa độ trên bản đồ.",
-  "mcp_tool_get_site_stats": "Tổng quan số lượng hiện vật, bộ sưu tập, danh mục lớn nhất."
+  "mcp_tool_get_site_stats": "Tổng quan số lượng hiện vật, bộ sưu tập, danh mục lớn nhất.",
+  "mcp_tool_list_references": "Sách, tư liệu số, bảo tàng và cộng đồng nghiên cứu để đọc thêm.",
+  "mcp_tool_build_concept_brief": "Gói tư liệu có nguồn để sáng tác game, video: hiện vật, dữ kiện, tài liệu, quy tắc sử dụng."
 }

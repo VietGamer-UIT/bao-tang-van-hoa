@@ -188,5 +188,7 @@
   "mcp_tool_get_collection": "컬렉션 설명과 수록 유물.",
   "mcp_tool_list_categories": "분류(종교, 장르, 왕조, 지역)와 색상 팔레트.",
   "mcp_tool_get_map_artifacts": "지도 좌표가 있는 유적과 건축물.",
-  "mcp_tool_get_site_stats": "개요: 유물 수, 컬렉션 수, 가장 큰 분류."
+  "mcp_tool_get_site_stats": "개요: 유물 수, 컬렉션 수, 가장 큰 분류.",
+  "mcp_tool_list_references": "더 읽어볼 만한 도서, 디지털 자료, 박물관, 연구 커뮤니티.",
+  "mcp_tool_build_concept_brief": "게임이나 영상 제작을 위한 출처 있는 자료: 유물, 사실, 참고 자료, 이용 규칙."
 }

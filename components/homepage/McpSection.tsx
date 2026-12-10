@@ -19,6 +19,8 @@ const MCP_TOOLS = [
   "list_categories",
   "get_map_artifacts",
   "get_site_stats",
+  "list_references",
+  "build_concept_brief",
 ];
 
 function CopyButton({ text, dict, className = "" }: { text: string; dict: Dict; className?: string }) {

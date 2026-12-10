@@ -187,5 +187,7 @@
   "mcp_tool_get_collection": "La description d'une collection et ses objets.",
   "mcp_tool_list_categories": "Les catégories (religion, genre, dynastie, région) et la palette de couleurs.",
   "mcp_tool_get_map_artifacts": "Sites et architecture avec leurs coordonnées sur la carte.",
-  "mcp_tool_get_site_stats": "Vue d'ensemble : nombre d'objets, de collections, plus grandes catégories."
+  "mcp_tool_get_site_stats": "Vue d'ensemble : nombre d'objets, de collections, plus grandes catégories.",
+  "mcp_tool_list_references": "Livres, ressources numériques, musées et communautés de recherche pour approfondir.",
+  "mcp_tool_build_concept_brief": "Dossier sourcé pour créer un jeu ou une vidéo : objets, faits, références et règles d'usage."
 }

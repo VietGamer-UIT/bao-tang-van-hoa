@@ -187,5 +187,7 @@
   "mcp_tool_get_collection": "A collection's description and its artifacts.",
   "mcp_tool_list_categories": "Categories (religion, genre, dynasty, region) and the color palette.",
   "mcp_tool_get_map_artifacts": "Heritage sites and architecture with map coordinates.",
-  "mcp_tool_get_site_stats": "Overview: number of artifacts, collections, largest categories."
+  "mcp_tool_get_site_stats": "Overview: number of artifacts, collections, largest categories.",
+  "mcp_tool_list_references": "Books, digital resources, museums and research communities for further reading.",
+  "mcp_tool_build_concept_brief": "Sourced material for creating a game or video: artifacts, facts, references and usage rules."
 }
