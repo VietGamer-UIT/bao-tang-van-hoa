@@ -130,6 +130,21 @@ Transport: Streamable HTTP, stateless, plain JSON answers (`lib/mcp/server.ts`, 
 
 Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `http://localhost:3000/api/mcp`) or `claude mcp add --transport http ham-anh-cac http://localhost:3000/api/mcp`.
 
+## Reference books
+
+Page-by-page store of the old books behind the archive (`supabase/migrations/20261210000000_books.sql`): the **text** of each page for searching, and the **url** of its image for checking. No image is stored. The site and the MCP server do not read these tables yet.
+
+- `books`: name, translated name, author, publish date, url. `book_pages`: text, image url, printed page number, `source` (`ocr`, `llm`, `human`) and `status` (`ok`, `review` = read the image before quoting, `no_text` = blank page or drawing).
+- `search_book_pages(q, in_book, max_rows)` ignores accents, treats the colonial _Phu'o'ng_ as _Phương_, and searches Chinese characters as phrases. Characters are stored as printed: variants (彊 / 強) are not merged.
+- `scripts/import-book.mjs` imports a book of archive.org from its existing OCR and checks every page (share of common words, accents and stray symbols). Without `--save` it only prints the report.
+
+```bash
+node scripts/import-book.mjs lerituelfunerair00dumo --lang fr
+node --env-file=.env scripts/import-book.mjs lerituelfunerair00dumo --lang fr --translated "Tang lễ của người An Nam" --save
+# replace weak pages with better transcriptions: [{ "page_no": 210, "content": "...", "source": "llm" }]
+node --env-file=.env scripts/import-book.mjs lerituelfunerair00dumo --lang fr --text pages.json --save
+```
+
 ## Getting Started
 
 First, load the data into Supabase: run `data/insert.sql` in the Supabase SQL editor, or with `supabase db query --remote -f data/insert.sql`. Regenerate it with `python data/convert_to_sql.py` after changing the CSVs in `data/`. The script also creates the indexes and the read-only RLS policies, and removes any older catch-all `using (true)` read policies.
