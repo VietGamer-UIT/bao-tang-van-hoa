@@ -6,12 +6,14 @@ import {
   GroupIcon,
   ResIcon,
   BookIcon,
+} from "@/app/[locale]/references/refs";
+import {
   refFanpages,
   museums,
   refGroups,
   refRes,
   refBooks,
-} from "@/app/[locale]/references/refs";
+} from "@/lib/references";
 import ReferenceSection from "@/app/[locale]/references/ReferenceSection";
 
 export default async function Page({

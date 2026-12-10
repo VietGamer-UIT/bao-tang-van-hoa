@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
-import type { Ref } from "@/app/[locale]/references/refs";
+import type { Ref } from "@/lib/references";
 
 const containerVariants: Variants = {
   hidden: { opacity: 0 },

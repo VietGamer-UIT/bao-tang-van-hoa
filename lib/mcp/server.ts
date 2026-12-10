@@ -8,16 +8,17 @@
  * DELETE (session end) are answered 405, as the spec allows.
  *
  * Spec: https://modelcontextprotocol.io/specification (lifecycle, tools,
- * resources, transports).
+ * resources, prompts, transports).
  */
 
 import { categoryList, colorList } from "@/lib/filterValidation";
 import { MINUTE, clientIp, createRateLimiter } from "@/lib/rateLimit";
+import { PROMPTS, promptList, promptText } from "./prompts";
 import { SERVER_INSTRUCTIONS, SITE_NAME, TOOLS, ToolError } from "./tools";
 
 /** Newest first; a client asking for one of these gets it echoed back. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const SERVER_INFO = { name: "ham-anh-cac", title: SITE_NAME, version: "1.0.0" };
+const SERVER_INFO = { name: "ham-anh-cac", title: SITE_NAME, version: "1.1.0" };
 const MAX_BODY_BYTES = 64 * 1024;
 
 type JsonRpcId = string | number | null;
@@ -40,7 +41,7 @@ const envInt = (name: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
-// Counts tool calls and resource reads per IP (listing is free)
+// Counts tool calls, resource and prompt reads per IP (listing is free)
 const takeRateLimit = createRateLimiter([{ windowMs: MINUTE, max: envInt("MCP_IP_PER_MINUTE", 60) }]);
 
 const RESOURCES = [
@@ -85,7 +86,7 @@ async function dispatch(msg: JsonRpcMessage, ip: string): Promise<unknown> {
       const asked = typeof params?.protocolVersion === "string" ? params.protocolVersion : "";
       return {
         protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
-        capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions: SERVER_INSTRUCTIONS,
       };
@@ -116,7 +117,16 @@ async function dispatch(msg: JsonRpcMessage, ip: string): Promise<unknown> {
       return { contents: [{ uri: r.uri, mimeType: r.mimeType, text: r.read() }] };
     }
     case "prompts/list":
-      return { prompts: [] };
+      return { prompts: promptList() };
+    case "prompts/get": {
+      if (!takeRateLimit(ip)) throw new RpcError(-32000, "Rate limited: too many calls from this address, wait a minute.");
+      const prompt = PROMPTS.find((p) => p.name === params?.name);
+      if (!prompt) throw new RpcError(-32602, `Unknown prompt: ${String(params?.name)}`);
+      const args = params?.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
+      const text = promptText(prompt, args);
+      if (!text) throw new RpcError(-32602, '"topic" is required.');
+      return { description: prompt.description, messages: [{ role: "user", content: { type: "text", text } }] };
+    }
     default:
       throw new RpcError(-32601, `Method not found: ${msg.method}`);
   }

@@ -51,7 +51,7 @@ export function foldAccents(s: string): string {
     .normalize("NFC");
 }
 
-function tokenize(s: string): string[] {
+export function tokenize(s: string): string[] {
   return s
     .normalize("NFC")
     .toLowerCase()
@@ -97,7 +97,7 @@ const ALL_LOCALES: Locale[] = ["vi", "en", "fr", "zh", "ja", "ko"];
  * WITH accents: unaccented they collide with content words ("den" = "đền"
  * temple, "do" = "đồ" object, "trong" = "trống" drum).
  */
-const STOPWORDS = new Set([
+export const STOPWORDS = new Set([
   "của", "và", "là", "các", "những", "một", "với", "cho", "trong", "tại",
   "ở", "thì", "mà", "này", "được", "bị", "từ", "đến", "về", "như",
   "the", "of", "and", "an", "in", "on", "at", "to", "les", "des", "et",

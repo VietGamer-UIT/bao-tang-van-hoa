@@ -122,11 +122,25 @@ The site calls no LLM. Instead, `/api/mcp` is a public, read-only [MCP](https://
 
 - `open_url`: the data behind any link of the site (artifact, collection, collection list, `/search?...` with its filters, map, home). Visitors can simply paste a link into the chat.
 - `search_artifacts` (query, OR `keywords`, AND `categories`, colors, paging), `get_artifact` (full record + collections + similar), `list_collections`, `get_collection`, `list_categories` (ids, counts, preset colors), `get_map_artifacts` (optional bounding box), `get_site_stats`.
+- `list_references` (the `/references` list, from `lib/references.ts`; metadata only) and `build_concept_brief` (sourced material for a game or a video).
+- Prompts `create_culture_game` and `create_short_video` (`lib/mcp/prompts.ts`): call `build_concept_brief` first, then create only from its facts.
 - Resources `hac://guide` and `hac://categories`.
 
 Transport: Streamable HTTP, stateless, plain JSON answers (`lib/mcp/server.ts`, no SDK). Data comes from the same cached public data as the pages. Tool calls are rate limited per IP and per server instance (`MCP_IP_PER_MINUTE`, 60 by default). Every result carries the page `url` so agents can cite it. The home page has a "connect your AI" section, and `/llms.txt` advertises the endpoint.
 
 `kw` is a filter of the quick search: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match. The `search_url` returned by `search_artifacts` uses it.
+
+`build_concept_brief` calls no LLM. It runs `search_artifacts` on the topic and returns `artifacts`, `references` (those the artifacts name as their source, then those matching the topic), `facts` (sentences copied verbatim from one artifact, at most 8 each, with its id) and fixed `usage_rules` (`lib/mcp/conceptBrief.ts`).
+
+Example calls (`params` of a JSON-RPC request):
+
+```jsonc
+// tools/call
+{ "name": "list_references", "arguments": { "query": "trang phục", "limit": 5 } }
+{ "name": "build_concept_brief", "arguments": { "topic": "trống đồng", "purpose": "game", "locale": "vi", "limit": 6 } }
+// prompts/get
+{ "name": "create_short_video", "arguments": { "topic": "tục ăn trầu" } }
+```
 
 Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `http://localhost:3000/api/mcp`) or `claude mcp add --transport http ham-anh-cac http://localhost:3000/api/mcp`.
 

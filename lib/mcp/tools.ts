@@ -13,6 +13,7 @@ import { filterSetUrl, type FilterSet } from "@/lib/searchFilters";
 import { cleanCats, cleanColors, cleanKeywords, cleanText } from "@/lib/filterValidation";
 import { parseExplicitCoords } from "@/lib/geoCoords";
 import {
+  fetchArtifactsServer,
   getArtifactByIdServer,
   getCollectionByIdServer,
   getCollectionSummariesServer,
@@ -21,7 +22,17 @@ import {
   getRelatedArtifactsServer,
   searchArtifactsServer,
 } from "@/lib/serverArtifacts";
+import {
+  MAX_FACTS_PER_ARTIFACT,
+  REFERENCES,
+  USAGE_RULES,
+  VIDEO_FORMAT,
+  artifactFacts,
+  matchReferences,
+  relatedReferences,
+} from "./conceptBrief";
 import { idFromInput, parseSiteUrl } from "./parseSiteUrl";
+import { MAX_TOPIC_LENGTH } from "./prompts";
 
 export const SITE_NAME = "Hàm Anh Các (含英閣)";
 export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || "https://btvh.vercel.app";
@@ -297,6 +308,64 @@ async function openUrl(args: Args) {
   }
 }
 
+const MAX_REFERENCES = 20;
+
+async function listReferences(args: Args) {
+  const query = cleanText(args.query, 200);
+  const found = query ? matchReferences(query) : REFERENCES;
+  const limit = intArg(args.limit, MAX_REFERENCES, 1, MAX_REFERENCES);
+  return {
+    total: found.length,
+    items: found.slice(0, limit),
+    hint:
+      found.length === 0
+        ? "No match. Try other Vietnamese keywords, a title or an author, or leave query empty."
+        : found.length > limit
+          ? "More references exist: narrow them down with query."
+          : undefined,
+  };
+}
+
+const MAX_BRIEF_ARTIFACTS = 12;
+const PURPOSES = ["game", "video", "other"];
+
+async function buildConceptBrief(args: Args) {
+  const locale = localeArg(args.locale);
+  const topic = stringArg(args.topic, "topic", MAX_TOPIC_LENGTH);
+  // Without a word to search, search_artifacts would return the whole archive
+  if (!/[\p{L}\p{N}]/u.test(topic)) throw new ToolError('"topic" must contain words, e.g. "trống đồng".');
+  const purpose = args.purpose ?? "other";
+  if (typeof purpose !== "string" || !PURPOSES.includes(purpose)) {
+    throw new ToolError(`"purpose" must be one of: ${PURPOSES.join(", ")}.`);
+  }
+  const limit = intArg(args.limit, MAX_BRIEF_ARTIFACTS, 1, MAX_BRIEF_ARTIFACTS);
+  const found = await searchArtifacts({ query: topic, limit, locale });
+  const byId = new Map((await fetchArtifactsServer()).map((a) => [a.id, a]));
+  const artifacts = found.items.map((x) => byId.get(x.id)).filter((a): a is Artifact => Boolean(a));
+  return {
+    topic,
+    purpose,
+    artifacts: artifacts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      short_description: a.short_description || "",
+      artifact_date: a.artifact_date || "",
+      location: a.location || "",
+      categories: getCategoryNames(a.categories || [], locale),
+      url: artifactUrl(locale, a.id),
+      main_image_url: a.main_image || "",
+    })),
+    references: relatedReferences(topic, artifacts),
+    facts: artifacts.flatMap(artifactFacts),
+    usage_rules: USAGE_RULES,
+    hint:
+      artifacts.length === 0
+        ? "No artifact found, so there is nothing to build on: do not invent. Try a shorter topic or other Vietnamese keywords."
+        : `Artifacts are matched by keyword: drop those that are not about the topic. facts holds at most ${MAX_FACTS_PER_ARTIFACT} per artifact; get_artifact gives the full description.` +
+          (purpose === "video" ? ` Video format: ${VIDEO_FORMAT}.` : ""),
+  };
+}
+
 // ------------------------------------------------------------ definitions
 const idOrUrl = (what: string) => ({
   type: "string",
@@ -418,10 +487,56 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
     inputSchema: { type: "object", properties: { locale: LOCALE_PROP } },
     run: getSiteStats,
   },
+  {
+    name: "list_references",
+    title: "List references",
+    description:
+      "Books, digital resources, museums and research communities the archive draws on (title, Vietnamese title, one-line description, link). Use it to find where to read further about a subject. Metadata only, not the text of the documents.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          maxLength: 200,
+          description: "Vietnamese keywords, a title or an author. Leave empty to list books first.",
+        },
+        limit: { type: "integer", minimum: 1, maximum: MAX_REFERENCES, default: MAX_REFERENCES },
+      },
+    },
+    run: listReferences,
+  },
+  {
+    name: "build_concept_brief",
+    title: "Build a concept brief",
+    description:
+      "Sourced material for a creative work (game, short video, story) about Vietnamese culture: matching artifacts, related references, facts copied from the artifact texts with their source id, and usage rules. Call it before writing such a work, then use only its facts and follow usage_rules.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        topic: {
+          type: "string",
+          maxLength: MAX_TOPIC_LENGTH,
+          description: 'Subject in Vietnamese, with accents, 2-4 words work best (e.g. "trống đồng", "tranh Hàng Trống")',
+        },
+        purpose: { type: "string", enum: PURPOSES, default: "other" },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_BRIEF_ARTIFACTS,
+          default: MAX_BRIEF_ARTIFACTS,
+          description: "Number of artifacts",
+        },
+        locale: LOCALE_PROP,
+      },
+      required: ["topic"],
+    },
+    run: buildConceptBrief,
+  },
 ];
 
 export const SERVER_INSTRUCTIONS = `${SITE_NAME} (${siteUrl()}) is an online archive of Vietnamese cultural heritage: artifacts, antiques, statues, ceramics, architecture, paintings, documents and costumes across Vietnamese history, grouped into themed collections.
 - When the user pastes a link of this site, call open_url with it.
 - To find artifacts, call search_artifacts; call list_categories first when filtering by era, dynasty, religion, genre, region or color.
+- Before creating a game, a video or a story from the archive, call build_concept_brief and write only from the facts it returns.
 - Artifact names and descriptions are Vietnamese: search with Vietnamese words (with accents), then answer in the user's language.
 - All data is read-only and public. Always cite artifacts with their page link, as [name](url), and name the source: ${SITE_NAME}.`;
