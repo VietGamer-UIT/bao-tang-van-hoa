@@ -122,7 +122,7 @@ The site calls no LLM. Instead, `/api/mcp` is a public, read-only [MCP](https://
 
 - `open_url`: the data behind any link of the site (artifact, collection, collection list, `/search?...` with its filters, map, home). Visitors can simply paste a link into the chat.
 - `search_artifacts` (query, OR `keywords`, AND `categories`, colors, paging), `get_artifact` (full record + collections + similar), `list_collections`, `get_collection`, `list_categories` (ids, counts, preset colors), `get_map_artifacts` (optional bounding box), `get_site_stats`.
-- `list_references` (the `/references` list, from `lib/references.ts`; metadata only) and `build_concept_brief` (sourced material for a game or a video).
+- `list_references` (the `/references` list, from `lib/references.ts`; metadata only, plus the collections holding pages of a book) and `build_concept_brief` (sourced material for a game or a video).
 - Prompts `create_culture_game` and `create_short_video` (`lib/mcp/prompts.ts`): call `build_concept_brief` first, then create only from its facts.
 - Resources `hac://guide` and `hac://categories`.
 
@@ -130,7 +130,7 @@ Transport: Streamable HTTP, stateless, plain JSON answers (`lib/mcp/server.ts`, 
 
 `kw` is a filter of the quick search: an artifact matches if it matches **any** `kw` value (OR), whereas the words of `query` must all match. The `search_url` returned by `search_artifacts` uses it.
 
-`build_concept_brief` calls no LLM. It runs `search_artifacts` on the topic and returns `artifacts`, `references` (those the artifacts name as their source, then those matching the topic), `facts` (sentences copied verbatim from one artifact, at most 8 each, with its id) and fixed `usage_rules` (`lib/mcp/conceptBrief.ts`).
+`build_concept_brief` calls no LLM. It searches like `search_artifacts`, by `topic` and/or inside a `collection`, optionally with `categories`, and returns `artifacts`, their `collections`, `references` (those the artifacts name as their source, then those matching the topic), `facts` (sentences copied verbatim from one artifact, at most 8 each, with its id) and fixed `usage_rules` (`lib/mcp/conceptBrief.ts`).
 
 Example calls (`params` of a JSON-RPC request):
 
@@ -138,6 +138,7 @@ Example calls (`params` of a JSON-RPC request):
 // tools/call
 { "name": "list_references", "arguments": { "query": "trang phục", "limit": 5 } }
 { "name": "build_concept_brief", "arguments": { "topic": "trống đồng", "purpose": "game", "locale": "vi", "limit": 6 } }
+{ "name": "build_concept_brief", "arguments": { "collection": "https://btvh.vercel.app/vi/collection/21", "topic": "thợ", "purpose": "video" } }
 // prompts/get
 { "name": "create_short_video", "arguments": { "topic": "tục ăn trầu" } }
 ```

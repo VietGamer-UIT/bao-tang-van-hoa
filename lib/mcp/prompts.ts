@@ -45,7 +45,7 @@ export const PROMPTS: PromptDef[] = [
     description: "Write a short video script about Vietnamese culture from real artifacts of the archive.",
     purpose: "video",
     steps: [
-      `Write a 60-90 second script in this order: ${VIDEO_FORMAT}.`,
+      `Write a 100-120 second script in this order: ${VIDEO_FORMAT}.`,
       "The rule or custom must come from a fact. If the facts contain none, say so and suggest another topic instead of making one up.",
       "For each beat give the visuals and the voice-over.",
       'In "Chuyện thật", tell what is real, link each artifact as [name](url), and say which characters are fictional.',

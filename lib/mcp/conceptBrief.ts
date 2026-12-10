@@ -41,18 +41,20 @@ export function matchReferences(text: string): TypedRef[] {
     .map(({ ref }) => ref);
 }
 
+/** Whether a text (an artifact's source line, a collection name) names the reference. */
+export function namesReference(text: string, ref: Ref): boolean {
+  // "Ngàn năm áo mũ (Trần Quang Đức, 2013)" is cited as "Ngàn năm áo mũ"
+  const titles = [ref.name.split(" (")[0], ref.sptName].filter((t): t is string => Boolean(t));
+  const haystack = text.normalize("NFC").toLowerCase();
+  return titles.some((t) => haystack.includes(t.normalize("NFC").toLowerCase()));
+}
+
 const MAX_BRIEF_REFERENCES = 10;
 
 /** References the artifacts themselves name as their source, then topic matches. */
 export function relatedReferences(topic: string, artifacts: Artifact[]): TypedRef[] {
-  const texts = artifacts.map((a) =>
-    [a.short_description, a.description, a.author].join("\n").normalize("NFC").toLowerCase(),
-  );
-  const cited = REFERENCES.filter((ref) => {
-    // "Ngàn năm áo mũ (Trần Quang Đức, 2013)" is cited as "Ngàn năm áo mũ"
-    const titles = [ref.name.split(" (")[0], ref.sptName].filter((t): t is string => Boolean(t));
-    return titles.some((t) => texts.some((text) => text.includes(t.normalize("NFC").toLowerCase())));
-  });
+  const texts = artifacts.map((a) => [a.short_description, a.description, a.author].join("\n")).join("\n");
+  const cited = REFERENCES.filter((ref) => namesReference(texts, ref));
   // "Việt Nam" says nothing here: the whole archive is about it
   const byTopic = matchReferences(topic.replace(/vi[eệ]t\s+nam/gi, " "));
   return [...new Set([...cited, ...byTopic])].slice(0, MAX_BRIEF_REFERENCES);

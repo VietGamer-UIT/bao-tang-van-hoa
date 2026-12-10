@@ -5,7 +5,7 @@
  * functions only look things up and always return links to cite.
  */
 
-import type { Artifact, ArtifactSummary } from "@/contexts/artifact";
+import type { Artifact, ArtifactSummary, CollectionSummary, CollectionWithArtifacts } from "@/contexts/artifact";
 import { locales, type Locale } from "@/lib/lang";
 import { CATEGORY_GROUPS, getCategoryNames } from "@/lib/consts/categories";
 import { PRESET_COLORS } from "@/lib/consts/colors";
@@ -29,6 +29,7 @@ import {
   VIDEO_FORMAT,
   artifactFacts,
   matchReferences,
+  namesReference,
   relatedReferences,
 } from "./conceptBrief";
 import { idFromInput, parseSiteUrl } from "./parseSiteUrl";
@@ -310,18 +311,34 @@ async function openUrl(args: Args) {
 
 const MAX_REFERENCES = 20;
 
+const collectionRef = (c: CollectionSummary, locale: Locale) => ({
+  id: c.id,
+  name: c.name,
+  artifact_count: c.count,
+  url: collectionUrl(locale, c.id),
+});
+
 async function listReferences(args: Args) {
+  const locale = localeArg(args.locale);
   const query = cleanText(args.query, 200);
   const found = query ? matchReferences(query) : REFERENCES;
   const limit = intArg(args.limit, MAX_REFERENCES, 1, MAX_REFERENCES);
+  const totalPages = Math.max(1, Math.ceil(found.length / limit));
+  const page = Math.min(intArg(args.page, 1, 1, 10_000), totalPages);
+  const cols = await getCollectionSummariesServer();
   return {
     total: found.length,
-    items: found.slice(0, limit),
+    page,
+    total_pages: totalPages,
+    items: found.slice((page - 1) * limit, page * limit).map((ref) => {
+      const own = cols.filter((c) => namesReference(c.name, ref));
+      return { ...ref, collections: own.length > 0 ? own.map((c) => collectionRef(c, locale)) : undefined };
+    }),
     hint:
       found.length === 0
         ? "No match. Try other Vietnamese keywords, a title or an author, or leave query empty."
-        : found.length > limit
-          ? "More references exist: narrow them down with query."
+        : page < totalPages
+          ? "More results: call again with page + 1."
           : undefined,
   };
 }
@@ -330,21 +347,41 @@ const MAX_BRIEF_ARTIFACTS = 12;
 const PURPOSES = ["game", "video", "other"];
 
 async function buildConceptBrief(args: Args) {
-  const locale = localeArg(args.locale);
-  const topic = stringArg(args.topic, "topic", MAX_TOPIC_LENGTH);
-  // Without a word to search, search_artifacts would return the whole archive
-  if (!/[\p{L}\p{N}]/u.test(topic)) throw new ToolError('"topic" must contain words, e.g. "trống đồng".');
+  const locale = localeArg(args.locale, args.collection);
+  let col: CollectionWithArtifacts | undefined;
+  if (args.collection != null && args.collection !== "") {
+    const id = idFromInput(stringArg(args.collection, "collection", 500), "collection");
+    col = id ? await getCollectionByIdServer(id) : undefined;
+    if (!col) throw new ToolError(`No collection with id "${id || args.collection}". Use list_collections to find ids.`);
+  }
+  // A collection alone is a topic: its name, with all of its artifacts
+  const query = col && !cleanText(args.topic, MAX_TOPIC_LENGTH) ? "" : stringArg(args.topic, "topic", MAX_TOPIC_LENGTH);
+  // Without a word to search, every artifact would match
+  if (query && !/[\p{L}\p{N}]/u.test(query)) throw new ToolError('"topic" must contain words, e.g. "trống đồng".');
   const purpose = args.purpose ?? "other";
   if (typeof purpose !== "string" || !PURPOSES.includes(purpose)) {
     throw new ToolError(`"purpose" must be one of: ${PURPOSES.join(", ")}.`);
   }
   const limit = intArg(args.limit, MAX_BRIEF_ARTIFACTS, 1, MAX_BRIEF_ARTIFACTS);
-  const found = await searchArtifacts({ query: topic, limit, locale });
-  const byId = new Map((await fetchArtifactsServer()).map((a) => [a.id, a]));
-  const artifacts = found.items.map((x) => byId.get(x.id)).filter((a): a is Artifact => Boolean(a));
+  const filters = { query, cats: cleanCats(args.categories), excludeCats: [], colors: [], excludeColors: [] };
+  const [found, all, cols] = await Promise.all([
+    searchArtifactsServer(filters, 1, locale, Number.MAX_SAFE_INTEGER),
+    fetchArtifactsServer(),
+    getCollectionSummariesServer(),
+  ]);
+  const inCollection = col && new Set(col.artifacts.map((a) => a.id));
+  const matches = found.items.filter((x) => !inCollection || inCollection.has(x.id));
+  const byId = new Map(all.map((a) => [a.id, a]));
+  const artifacts = matches
+    .slice(0, limit)
+    .map((x) => byId.get(x.id))
+    .filter((a): a is Artifact => Boolean(a));
+  const topic = query || col?.name || "";
+  const colIds = new Set(artifacts.flatMap((a) => a.collections || []));
   return {
     topic,
     purpose,
+    total: matches.length,
     artifacts: artifacts.map((a) => ({
       id: a.id,
       name: a.name,
@@ -355,12 +392,13 @@ async function buildConceptBrief(args: Args) {
       url: artifactUrl(locale, a.id),
       main_image_url: a.main_image || "",
     })),
+    collections: cols.filter((c) => colIds.has(c.id)).map((c) => collectionRef(c, locale)),
     references: relatedReferences(topic, artifacts),
     facts: artifacts.flatMap(artifactFacts),
     usage_rules: USAGE_RULES,
     hint:
       artifacts.length === 0
-        ? "No artifact found, so there is nothing to build on: do not invent. Try a shorter topic or other Vietnamese keywords."
+        ? "No artifact found, so there is nothing to build on: do not invent. Try a shorter topic, other Vietnamese keywords or fewer filters."
         : `Artifacts are matched by keyword: drop those that are not about the topic. facts holds at most ${MAX_FACTS_PER_ARTIFACT} per artifact; get_artifact gives the full description.` +
           (purpose === "video" ? ` Video format: ${VIDEO_FORMAT}.` : ""),
   };
@@ -491,7 +529,7 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
     name: "list_references",
     title: "List references",
     description:
-      "Books, digital resources, museums and research communities the archive draws on (title, Vietnamese title, one-line description, link). Use it to find where to read further about a subject. Metadata only, not the text of the documents.",
+      "Old books, digital resources, museums and research communities the archive draws on (title, Vietnamese title, one-line description, link). Metadata only, not the text of the documents; when pages of a book are in the archive, its collections are given: read them with get_collection.",
     inputSchema: {
       type: "object",
       properties: {
@@ -500,7 +538,9 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
           maxLength: 200,
           description: "Vietnamese keywords, a title or an author. Leave empty to list books first.",
         },
+        page: { type: "integer", minimum: 1, default: 1 },
         limit: { type: "integer", minimum: 1, maximum: MAX_REFERENCES, default: MAX_REFERENCES },
+        locale: LOCALE_PROP,
       },
     },
     run: listReferences,
@@ -509,7 +549,7 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
     name: "build_concept_brief",
     title: "Build a concept brief",
     description:
-      "Sourced material for a creative work (game, short video, story) about Vietnamese culture: matching artifacts, related references, facts copied from the artifact texts with their source id, and usage rules. Call it before writing such a work, then use only its facts and follow usage_rules.",
+      "Sourced material for a creative work (game, short video, story) about Vietnamese culture: matching artifacts, related references, facts copied from the artifact texts with their source id, and usage rules. Call it before writing such a work, then use only its facts and follow usage_rules. Give a topic, a collection, or both (the topic is then searched inside the collection).",
     inputSchema: {
       type: "object",
       properties: {
@@ -517,6 +557,13 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
           type: "string",
           maxLength: MAX_TOPIC_LENGTH,
           description: 'Subject in Vietnamese, with accents, 2-4 words work best (e.g. "trống đồng", "tranh Hàng Trống")',
+        },
+        collection: idOrUrl("Collection"),
+        categories: {
+          type: "array",
+          items: { type: "integer" },
+          maxItems: 4,
+          description: "Ids from list_categories (era, region, genre...); an artifact must have all of them",
         },
         purpose: { type: "string", enum: PURPOSES, default: "other" },
         limit: {
@@ -528,7 +575,6 @@ Returns summaries with a page url for each artifact; call get_artifact for the f
         },
         locale: LOCALE_PROP,
       },
-      required: ["topic"],
     },
     run: buildConceptBrief,
   },
