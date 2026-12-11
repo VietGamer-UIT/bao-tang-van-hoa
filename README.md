@@ -147,35 +147,32 @@ The sequence below describes how a future agent/MCP integration can use the data
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as User
-    participant A as AI Agent
-    participant M as Future MCP Book Search
-    participant DB as Supabase / PostgreSQL
+    actor User
+    participant Agent as AI Agent
+    participant MCP as Future MCP Book Search
+    participant DB as Supabase PostgreSQL
 
-    U->>A: Ask a question about a historical topic
-    A->>A: Identify topic, language and optional book filter
-    A->>A: Prepare relevant query variants (French and/or Vietnamese)
-    Note over A: Query variants are prepared by the agent.<br/>The database search function does not translate queries.
+    User->>Agent: Ask a question about a historical topic
+    Agent->>Agent: Identify the topic and optional book filter
+    Agent->>Agent: Prepare French and or Vietnamese query variants
+    Note over Agent: The agent prepares query variants.<br/>The database function does not translate queries.
 
-    A->>M: search_book_pages(queries, in_book, max_rows)
-    M->>DB: Execute search_book_pages(...)
+    Agent->>MCP: Search book pages
+    Note right of MCP: search_book_pages(queries, in_book, max_rows)
+    MCP->>DB: Execute full text search
     DB->>DB: Normalize accents and legacy spelling
-    DB->>DB: Search with the book language configuration (french / simple)
+    DB->>DB: Apply French or Vietnamese search configuration
     DB->>DB: Rank matching pages
-    DB-->>M: Candidate pages + book/page metadata, content,<br/>image_url, source, status, has_han and score
-    M-->>A: Return ranked page references
+    DB-->>MCP: Return matching page records
+    Note right of DB: Each record includes book and page metadata,<br/>content, image_url, source, status and has_han
+    MCP-->>Agent: Return ranked page references
 
-    A->>A: Check provenance and page status
-    alt status = ok and no special visual review needed
-        A->>A: Use the checked transcription as evidence
-    else status = review or has_han = true
-        A->>A: Treat the text cautiously; visual verification is needed
-        opt Agent has an image-reading capability
-            A->>A: Open image_url and inspect the page image
-        end
-    end
-    A->>A: Compose an answer with book title and page reference
-    A-->>U: Return answer, citations and any verification caveat
+    Agent->>Agent: Check source and page status
+    Note over Agent: status ok means the transcription was checked.<br/>status review requires visual verification before quoting.
+    Agent->>Agent: Inspect image_url when visual verification is needed
+    Note over Agent: has_han is only a visual hint.<br/>It does not provide a Han-script transcription.
+    Agent->>Agent: Compose an answer with book and page citations
+    Agent-->>User: Return the answer and verification caveats
 ```
 
 Text search returns only pages with matching indexed text; blank/illustration pages marked `no_text` will need a separate page/image discovery path if they must be found by an agent. A page with `status = review` must not be quoted as verified without checking its image. `has_han` is a visual hint, not a transcription of the Han-script content.
