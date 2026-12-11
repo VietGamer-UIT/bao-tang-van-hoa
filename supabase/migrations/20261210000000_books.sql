@@ -49,13 +49,13 @@ create table if not exists public.book_pages (
   page_label text,            -- number printed on the page
   image_url text not null,
   content text not null default '',
-  -- ocr: came with the scan; tesseract: read again by scripts/import-book.mjs
+  -- ocr: OCR supplied by the digitization source; tesseract: produced with Tesseract
   source text not null default 'ocr' check (source in ('ocr', 'tesseract', 'llm', 'human')),
   -- ok: usable; review: do not quote without reading the image;
   -- no_text: blank page, plate or drawing
   status text not null default 'review' check (status in ('ok', 'review', 'no_text')),
-  -- Chinese / Nôm characters are printed on the page; the OCR does not read them.
-  -- Found automatically on pages of text, often missed in drawings (see status)
+  -- Visual annotation: Han-script characters are present on this page.
+  -- Independent of the book's primary language and of transcription/OCR success.
   has_han boolean not null default false,
   search tsvector generated always as (
     to_tsvector(public.book_search_config(language), public.book_search_text(content))

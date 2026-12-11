@@ -132,18 +132,15 @@ Test locally with the MCP Inspector (`npx @modelcontextprotocol/inspector`, tran
 
 ## Reference books
 
-Page-by-page store of the old books behind the archive (`supabase/migrations/20261210000000_books.sql`): the **text** of each page for searching, and the **url** of its image for checking. No image is stored. The site and the MCP server do not read these tables yet.
+This PR adds the **storage and database-search foundation** for reference books. It stores page text for searching and the corresponding image URL for visual verification; image files themselves are not stored. These tables are not yet used by the website or MCP server.
 
-- `books`: name, translated name, author, publish date, url, `language` (`fr` or `vi`). `book_pages`: text, image url, printed page number, `source` (`ocr`, `tesseract`, `llm`, `human`), `status` (`ok`, `review` = read the image before quoting, `no_text` = blank page or drawing) and `has_han` = Chinese characters on the page, which only the image shows (found on pages of text, often missed in drawings).
-- `search_book_pages(queries, in_book, max_rows)` ranks pages like a web search engine: any word may match and rare words count more. Give it several wordings in the languages of the books (`['rites funéraires', 'tang lễ', '喪禮']`): it does not translate. French books use the `french` index (_funéraire_ finds _funéraires_), Vietnamese books `simple`; both ignore accents and treat the colonial _Phu'o'ng_ as _Phương_.
-- `scripts/import-book.mjs` imports a book of archive.org with its existing OCR, checks every page (share of common words, accents and stray symbols) and reads the weak ones again with [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html), on your computer and free of charge. Tesseract needs the languages `fra`, `vie` (best results with [tessdata_best](https://github.com/tesseract-ocr/tessdata_best)) and `chi_tra`. Without `--save` the script only prints the report.
+- `books` stores book-level metadata. Its primary text language is `fr` (French) or `vi` (Vietnamese). The collection is currently expected to be approximately 60% French and 40% Vietnamese; this is descriptive context, not a database constraint.
+- `book_pages` stores one row per scanned page/leaf, including text, image URL, text provenance, review status and the `has_han` visual annotation. Han-script characters may occur as supplementary notes or annotations; they do not change the book's primary language.
+- `search_book_pages(queries, in_book, max_rows)` provides database full-text search. French pages use PostgreSQL's `french` configuration and Vietnamese pages use `simple`. Search normalization ignores accents and supports the colonial spelling found in some Vietnamese names. It does not translate queries.
 
-```bash
-node scripts/import-book.mjs lerituelfunerair00dumo --lang fr
-node --env-file=.env scripts/import-book.mjs lerituelfunerair00dumo --lang fr --translated "Tang lễ của người An Nam" --save
-# replace pages with better transcriptions: [{ "page_no": 210, "content": "...", "source": "human" }]
-node --env-file=.env scripts/import-book.mjs lerituelfunerair00dumo --lang fr --text pages.json --save
-```
+The required export fields and database mapping are defined in [the reference-book data contract](docs/reference-book-data-contract.md). Each book may have a different source and page structure, so ingestion/transcription must be implemented for the selected title and mapped to this contract.
+
+This PR intentionally does **not** add a universal Archive.org importer, generic OCR/Tesseract pipeline, translation or Han-script OCR, an MCP book-search tool, an AI agent workflow, or website UI.
 
 ## Getting Started
 
