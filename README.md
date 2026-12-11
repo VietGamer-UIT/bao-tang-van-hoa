@@ -140,6 +140,46 @@ This PR adds the **storage and database-search foundation** for reference books.
 
 The required export fields and database mapping are defined in [the reference-book data contract](docs/reference-book-data-contract.md). Each book may have a different source and page structure, so ingestion/transcription must be implemented for the selected title and mapped to this contract.
 
+### Planned agent retrieval flow (future integration)
+
+The sequence below describes how a future agent/MCP integration can use the database foundation. It is an architecture overview, **not a feature implemented by this PR**: the MCP book-search tool, agent workflow and image-verification tool are out of scope.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant A as AI Agent
+    participant M as Future MCP Book Search
+    participant DB as Supabase / PostgreSQL
+
+    U->>A: Ask a question about a historical topic
+    A->>A: Identify topic, language and optional book filter
+    A->>A: Prepare relevant query variants (French and/or Vietnamese)
+    Note over A: Query variants are prepared by the agent.<br/>The database search function does not translate queries.
+
+    A->>M: search_book_pages(queries, in_book, max_rows)
+    M->>DB: Execute search_book_pages(...)
+    DB->>DB: Normalize accents and legacy spelling
+    DB->>DB: Search with the book language configuration (french / simple)
+    DB->>DB: Rank matching pages
+    DB-->>M: Candidate pages + book/page metadata, content,<br/>image_url, source, status, has_han and score
+    M-->>A: Return ranked page references
+
+    A->>A: Check provenance and page status
+    alt status = ok and no special visual review needed
+        A->>A: Use the checked transcription as evidence
+    else status = review or has_han = true
+        A->>A: Treat the text cautiously; visual verification is needed
+        opt Agent has an image-reading capability
+            A->>A: Open image_url and inspect the page image
+        end
+    end
+    A->>A: Compose an answer with book title and page reference
+    A-->>U: Return answer, citations and any verification caveat
+```
+
+Text search returns only pages with matching indexed text; blank/illustration pages marked `no_text` will need a separate page/image discovery path if they must be found by an agent. A page with `status = review` must not be quoted as verified without checking its image. `has_han` is a visual hint, not a transcription of the Han-script content.
+
 This PR intentionally does **not** add a universal Archive.org importer, generic OCR/Tesseract pipeline, translation or Han-script OCR, an MCP book-search tool, an AI agent workflow, or website UI.
 
 ## Getting Started
