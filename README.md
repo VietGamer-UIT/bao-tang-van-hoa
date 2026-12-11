@@ -154,23 +154,27 @@ sequenceDiagram
 
     User->>Agent: Ask a question about a historical topic
     Agent->>Agent: Identify the topic and optional book filter
-    Agent->>Agent: Prepare French and or Vietnamese query variants
-    Note over Agent: The agent prepares query variants.<br/>The database function does not translate queries.
+    Agent->>Agent: Prepare query variants in French or Vietnamese
+    Note over Agent: The agent prepares query variants
+    Note over Agent: The database function does not translate queries
 
     Agent->>MCP: Search book pages
-    Note right of MCP: search_book_pages(queries, in_book, max_rows)
+    Note right of MCP: search_book_pages with queries and filters
     MCP->>DB: Execute full text search
     DB->>DB: Normalize accents and legacy spelling
     DB->>DB: Apply French or Vietnamese search configuration
     DB->>DB: Rank matching pages
     DB-->>MCP: Return matching page records
-    Note right of DB: Each record includes book and page metadata,<br/>content, image_url, source, status and has_han
+    Note right of DB: Records include book and page metadata
+    Note right of DB: Records include content, image_url, source, status and has_han
     MCP-->>Agent: Return ranked page references
 
     Agent->>Agent: Check source and page status
-    Note over Agent: status ok means the transcription was checked.<br/>status review requires visual verification before quoting.
+    Note over Agent: status ok means the transcription was checked
+    Note over Agent: status review requires visual verification before quoting
     Agent->>Agent: Inspect image_url when visual verification is needed
-    Note over Agent: has_han is only a visual hint.<br/>It does not provide a Han-script transcription.
+    Note over Agent: has_han is only a visual hint
+    Note over Agent: It does not provide a Han-script transcription
     Agent->>Agent: Compose an answer with book and page citations
     Agent-->>User: Return the answer and verification caveats
 ```
